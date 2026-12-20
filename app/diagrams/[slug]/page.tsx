@@ -46,7 +46,7 @@ export async function generateMetadata({
       description: diagram.shortDescription,
       url,
       images: diagram.coverImage
-        ? [{ url: `${BASE_URL}${diagram.coverImage}` }]
+        ? [{ url: `${BASE_URL}${diagram.coverImage}`, alt: diagram.coverImageAlt || diagram.title }]
         : [],
     },
     twitter: {
@@ -54,7 +54,7 @@ export async function generateMetadata({
       title: diagram.title,
       description: diagram.shortDescription,
       images: diagram.coverImage
-        ? [`${BASE_URL}${diagram.coverImage}`]
+        ? [{ url: `${BASE_URL}${diagram.coverImage}`, alt: diagram.coverImageAlt || diagram.title }]
         : [],
     },
   };

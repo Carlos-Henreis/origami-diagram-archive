@@ -10,6 +10,7 @@ type GalleryItem = {
   slug: string;
   title: string;
   images: string[];
+  imageAlts?: Record<string, string>;
   updatedAt: string;
 };
 
@@ -22,6 +23,7 @@ export default function DiagramGallery({ diagrams }: { diagrams: DiagramSummary[
         slug: diagram.slug,
         title: diagram.title,
         images: diagram.images,
+        imageAlts: diagram.imageAlts,
         updatedAt: diagram.updatedAt,
       }))
       .filter((diagram) => diagram.images.length > 0)
@@ -111,7 +113,7 @@ export default function DiagramGallery({ diagrams }: { diagrams: DiagramSummary[
             <div className="aspect-[4/3] overflow-hidden">
               <Image
                 src={item.images[0]}
-                alt={item.title}
+                alt={item.imageAlts?.[item.images[0]] || item.title}
                 width={1200}
                 height={900}
                 className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
@@ -167,7 +169,7 @@ export default function DiagramGallery({ diagrams }: { diagrams: DiagramSummary[
               <div className="relative aspect-[4/3] md:aspect-[16/10]">
                 <Image
                   src={openItem.images[currentImageIndex]}
-                  alt={`${openItem.title} - imagem ${currentImageIndex + 1}`}
+                  alt={openItem.imageAlts?.[openItem.images[currentImageIndex]] || `${openItem.title} – image ${currentImageIndex + 1}`}
                   fill
                   className="object-contain"
                 />

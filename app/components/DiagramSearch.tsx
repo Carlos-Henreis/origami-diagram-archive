@@ -75,7 +75,7 @@ export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[]
                 <div className="overflow-hidden aspect-[4/3]">
                   <Image
                     src={entry.coverImage}
-                    alt={entry.title}
+                    alt={entry.coverImageAlt || entry.title}
                     width={1000}
                     height={800}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-500"

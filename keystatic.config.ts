@@ -35,6 +35,10 @@ export default config({
           publicPath: '/images'
         }),
 
+        coverImageAlt: fields.text({
+          label: 'Cover Image Alt Text',
+        }),
+
         pdf: fields.file({
           label: 'Diagram PDF',
           directory: 'public/pdfs',
