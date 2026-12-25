@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import ViewCount from "./ViewCount";
 import type { DiagramSummary } from "../lib/diagrams";
 
 type SortOption = "recent" | "alphabetical" | "oldest";
@@ -16,6 +17,15 @@ const sortLabels: Record<SortOption, string> = {
 export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[] }) {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("recent");
+  const [views, setViews] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    fetch("/api/views")
+      .then((response) => (response.ok ? response.json() : {}))
+      .then(setViews)
+      .catch(() => {});
+  }, []);
+
   const filtered = useMemo(() => {
     const result = diagrams.filter((d) =>
       d.title.toLowerCase().includes(query.toLowerCase())
@@ -99,6 +109,11 @@ export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[]
                     Original by {entry.originalAuthor}
                   </p>
                 )}
+
+                <ViewCount
+                  views={views[entry.slug]}
+                  className="mt-4 text-sm"
+                />
               </div>
             </Link>
           ))
