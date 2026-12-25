@@ -1,10 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import Animacao from "../components/Animacao/Animacao";
 import type { Roteiro } from "../lib/dobras/roteiro";
+import type { Controle } from "./Codigo";
 import type { Aviso, Resposta } from "./motor.worker";
+
+// O editor só existe no navegador, e só esta página o carrega.
+const Codigo = dynamic(() => import("./Codigo"), {
+  ssr: false,
+  loading: () => <p className="p-4 text-[var(--muted)]">Carregando o editor…</p>,
+});
 
 export type Exemplo = { nome: string; texto: string };
 
@@ -43,8 +51,11 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
   const [roteiro, setRoteiro] = useState<Roteiro | null>(null);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [calculando, setCalculando] = useState(true);
-  const area = useRef<HTMLTextAreaElement>(null);
-  const numeros = useRef<HTMLDivElement>(null);
+  // O passo em que o cursor entrou, e o que a animação está mostrando.
+  const [pedido, setPedido] = useState<{ passo: number } | null>(null);
+  const [passo, setPasso] = useState<number | null>(null);
+  const controle = useRef<Controle | null>(null);
+  const entrarNoPasso = useCallback((n: number) => setPedido({ passo: n }), []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -80,24 +91,13 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
     };
   }, [texto]);
 
-  const linhas = (texto ?? "").split("\n");
-  const comErro = new Set(avisos.filter((a) => a.nivel === "erro").map((a) => a.linha));
+  const erros = avisos.filter((a) => a.nivel === "erro").length;
 
   function abrir(nome: string) {
     const novo = nome === "" ? EM_BRANCO : exemplos.find((e) => e.nome === nome)?.texto;
     if (novo === undefined) return;
     const intocado = texto === EM_BRANCO || exemplos.some((e) => e.texto === texto);
     if (intocado || window.confirm("Trocar o texto atual? O que você escreveu será perdido.")) setTexto(novo);
-  }
-
-  function irParaLinha(n: number) {
-    const a = area.current;
-    if (!a) return;
-    const inicio = linhas.slice(0, n - 1).reduce((s, l) => s + l.length + 1, 0);
-    a.focus({ preventScroll: true });
-    a.setSelectionRange(inicio, inicio + linhas[n - 1].length);
-    a.scrollTo({ top: (n - 1) * parseFloat(getComputedStyle(a).lineHeight) - a.clientHeight / 2, left: 0 });
-    a.scrollIntoView({ block: "nearest" });
   }
 
   function baixar() {
@@ -110,14 +110,14 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
   }
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-2 lg:items-start">
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] p-2">
           <select
             aria-label="Abrir um exemplo"
             value="abrir"
             onChange={(e) => abrir(e.target.value)}
-            className={`${CAMPO} min-w-0 flex-1 sm:flex-none`}
+            className={`${CAMPO} min-w-0 flex-1 sm:w-32 sm:flex-none`}
           >
             <option value="abrir" disabled>
               Abrir…
@@ -129,54 +129,43 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
               </option>
             ))}
           </select>
-          <button type="button" onClick={baixar} className={`${CAMPO} ml-auto flex items-center gap-2`}>
+          <p role="status" className="ml-auto shrink-0 px-2 text-sm text-[var(--muted)]">
+            {calculando ? "Calculando…" : erros ? `${erros} ${erros > 1 ? "erros" : "erro"}` : "Sem erros"}
+          </p>
+          <button
+            type="button"
+            onClick={baixar}
+            aria-label="Baixar o arquivo .yaml"
+            className={`${CAMPO} flex shrink-0 items-center gap-2`}
+          >
             <Download size={16} />
-            Baixar .yaml
+            <span className="hidden sm:inline">Baixar</span>
           </button>
         </div>
 
-        <div className="flex h-[45svh] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] font-[ui-monospace,SFMono-Regular,Menlo,Consolas,monospace] text-base leading-6 focus-within:border-[var(--accent)] sm:text-sm sm:leading-6 lg:h-[60svh]">
-          <div
-            aria-hidden
-            className="shrink-0 overflow-hidden border-r border-[var(--border)] py-3 text-right text-[var(--muted)] select-none"
-          >
-            <div ref={numeros}>
-              {linhas.map((_, i) => (
-                <div
-                  key={i}
-                  className={`px-3 ${comErro.has(i + 1) ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : ""}`}
-                >
-                  {i + 1}
-                </div>
-              ))}
-            </div>
-          </div>
-          <textarea
-            ref={area}
-            aria-label="Arquivo de passos"
-            value={texto ?? ""}
-            onChange={(e) => setTexto(e.target.value)}
-            onScroll={(e) => {
-              if (numeros.current) numeros.current.style.transform = `translateY(${-e.currentTarget.scrollTop}px)`;
-            }}
-            wrap="off"
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            className="min-w-0 flex-1 resize-none bg-transparent px-3 py-3 whitespace-pre text-[var(--foreground)] outline-none"
-          />
+        {/* 16 px no celular: com menos, o iPhone aproxima a tela ao tocar. */}
+        <div className="h-[50svh] min-h-64 text-base sm:text-sm lg:h-[calc(100svh-18rem)] lg:min-h-96">
+          {texto !== null && (
+            <Codigo
+              texto={texto}
+              avisos={avisos}
+              passo={passo}
+              aoMudar={setTexto}
+              aoEntrarNoPasso={entrarNoPasso}
+              controleRef={controle}
+            />
+          )}
         </div>
 
-        <div role="status" className="mt-3 text-sm">
-          {avisos.length === 0 && <p className="text-[var(--muted)]">{calculando ? "Calculando…" : "Sem erros."}</p>}
-          <ul className="space-y-1">
+        {avisos.length > 0 && (
+          <ul className="max-h-40 space-y-2 overflow-y-auto border-t border-[var(--border)] p-4 text-sm">
             {avisos.map(({ nivel, texto: mensagem, linha }, i) => (
               <li key={i} className={nivel === "erro" ? "text-[var(--foreground)]" : "text-[var(--muted)]"}>
                 <strong>{nivel === "erro" ? "Erro" : "Aviso"}:</strong>{" "}
                 {linha ? (
                   <button
                     type="button"
-                    onClick={() => irParaLinha(linha)}
+                    onClick={() => controle.current?.irParaLinha(linha)}
                     className="min-h-6 text-left underline underline-offset-4"
                   >
                     {mensagem}
@@ -187,12 +176,12 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
               </li>
             ))}
           </ul>
-        </div>
+        )}
       </div>
 
       <div className="min-w-0 lg:sticky lg:top-6">
         {roteiro ? (
-          <Animacao roteiro={roteiro} />
+          <Animacao roteiro={roteiro} pedido={pedido} aoMudarPasso={setPasso} />
         ) : (
           <div className="grid aspect-square max-h-[60svh] w-full place-items-center rounded-2xl border border-dashed border-[var(--border)] px-6 text-center text-[var(--muted)]">
             {calculando ? "Calculando…" : "A animação aparece aqui quando o texto tiver pelo menos uma dobra sem erro."}

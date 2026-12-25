@@ -25,7 +25,14 @@ const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visib
 const BOTAO = `grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-40 ${FOCO}`;
 
 // O tamanho segue o espaço que o componente recebe (@container), não a tela.
-export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
+type Props = {
+  roteiro: Roteiro;
+  // Leva a animação até um passo. Se ele ainda não existe, espera o próximo roteiro.
+  pedido?: { passo: number } | null;
+  aoMudarPasso?: (passo: number) => void;
+};
+
+export default function Animacao({ roteiro, pedido, aoMudarPasso }: Props) {
   const { quadros, fundo } = roteiro;
   const palco = useRef<HTMLDivElement>(null);
   const barra = useRef<HTMLInputElement>(null);
@@ -116,6 +123,24 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
   // Um roteiro novo pode ser mais curto que o anterior.
   const atual = quadros[Math.min(indice, quadros.length - 1)];
   const posicao = passos.indexOf(atual.passo);
+
+  useEffect(() => aoMudarPasso?.(atual.passo), [atual.passo, aoMudarPasso]);
+
+  const atendido = useRef<Props["pedido"]>(null);
+  useEffect(() => {
+    if (!pedido || estado !== "pronta" || atendido.current === pedido) return;
+    // Quando o roteiro troca, a cena nova chega logo depois deste efeito.
+    const id = setTimeout(() => {
+      const c = cena.current;
+      const alvo = c?.inicios.find((x) => x.passo === pedido.passo);
+      if (!c || !alvo) return;
+      atendido.current = pedido;
+      if (c.achar(tempo.current).passo === pedido.passo) return;
+      tempo.current = alvo.inicio;
+      desenhar();
+    }, 50);
+    return () => clearTimeout(id);
+  }, [pedido, roteiro, estado, desenhar]);
 
   // O passo atual fica no meio do trilho. Rola só o trilho, nunca a página.
   useEffect(() => {

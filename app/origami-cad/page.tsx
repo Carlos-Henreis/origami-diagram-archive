@@ -22,7 +22,7 @@ function lerExemplos(): Exemplo[] {
 
 export default function OrigamiCadPage() {
   return (
-    <div lang="pt-BR" className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
+    <div lang="pt-BR" className="mx-auto max-w-[100rem] px-4 py-8 sm:px-6 sm:py-12">
       <h2 className="text-3xl font-semibold tracking-tight">Origami CAD</h2>
       <p className="mt-2 max-w-prose text-[var(--muted)]">
         Escreva os passos e veja a dobra. O texto fica só neste navegador: para publicar, baixe o arquivo e envie no
