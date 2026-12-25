@@ -477,8 +477,13 @@ class Leitor {
       this.referencia(valor.em, [...caminho, "em"], "linha");
       this.exigir(valor, "a", caminho, (v, c) => this.porcentagem(v, c));
       this.exigir(valor, "angulo", caminho);
+    } else if (valor.angulo !== undefined) {
+      this.exigir(valor, "por", caminho, (v, c) => this.referencia(v, c, "ponto"));
     } else {
       this.exigir(valor, "por", caminho, (v, c) => this.par(v, c, "ponto"));
+    }
+    if (valor.angulo !== undefined && typeof valor.angulo !== "number") {
+      this.erro([...caminho, "angulo"], '"angulo" deve ser um número em graus');
     }
   }
 
