@@ -1,0 +1,54 @@
+# Boneco de neve de John Montroll. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: ponta, frente: "#1f7a55", verso: "#ffffff" }
+cena: { fundo: "#ab1f2b" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: canto.direita, ate: canto.esquerda, nome: eixo }
+      - vincar: { levar: canto.topo, ate: canto.base, nome: diagonal }
+  - n: 2
+    fazer:
+      - vincar: { levar: canto.topo, ate: centro, nome: v2 }
+  - n: 3
+    fazer:
+      - vincar: { levar: borda.sup_esq, ate: v2, mover: canto.topo, nome: v3a }
+      - vincar: { levar: borda.inf_esq, ate: diagonal, mover: canto.base, nome: v3b }
+  - n: 4
+    fazer:
+      - dobrar: { mover: canto.topo, linha: { paralela: v2, por: v3a x borda.sup_dir }, nome: ponta_cima }
+      - dobrar: { mover: canto.base, linha: { paralela: diagonal, por: v3b x borda.inf_dir }, nome: ponta_baixo }
+  - n: 5
+    fazer:
+      - dobrar: { mover: canto.direita, linha: { por: [ponta_cima.dir, ponta_baixo.dir] }, camadas: 1, nome: lado_dir }
+      - dobrar: { mover: canto.esquerda, linha: { por: [ponta_cima.esq, ponta_baixo.esq] }, camadas: 1, nome: lado_esq }
+  - n: 7
+    fazer:
+      - puxar: { aba: ponta_baixo, abrindo: [lado_esq, lado_dir] }
+  - n: 8
+    fazer:
+      - dobrar: { levar: canto.base, ate: v3b x eixo, camadas: 1 }
+      - virar: horizontal
+  - n: 9
+    fazer:
+      - prega: { encostar_em: diagonal, tamanho: 6%, por_cima: baixo, camadas: todas, nome: prega_1 }
+      - prega: { encostar_em: v2, tamanho: 5%, por_cima: baixo, camadas: todas, nome: prega_2 }
+      - virar: horizontal
+  # O passo 11 inclui o 12.
+  - n: 11
+    fazer:
+      - ampliar: prega_1.dir
+      - achatar: { canto: prega_1.dir, tamanho: [5.5%, 12%] }
+  - n: 13
+    fazer:
+      - dobrar: { canto: prega_1.ombro_dir, tamanho: [4.5%, 8.5%], camadas: todas }
+  - n: 14
+    fazer:
+      - repetir: { passos: [11, 13], em: [prega_1.esq, prega_2.dir, prega_2.esq] }
+  - n: 16
+    fazer:
+      - dobrar: { canto: ponta_cima.dir, tamanho: [6%, 8%], camadas: todas }
+      - dobrar: { canto: ponta_cima.esq, tamanho: [6%, 8%], camadas: todas }
+      - virar: horizontal
+  - n: 19
+    fazer:
+      - desenhar: rosto_e_botoes

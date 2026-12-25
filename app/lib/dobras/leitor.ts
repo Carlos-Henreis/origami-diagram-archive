@@ -1,0 +1,548 @@
+import { LineCounter, isNode, parseDocument, type Document } from "yaml";
+import {
+  NOME_VALIDO,
+  RESERVADOS,
+  conferirReferencia,
+  sugestao,
+  type Tipo,
+} from "./referencias";
+import type { Acao, Animacao, Leitura, Papel, Passo, Peca, Problema } from "./tipos";
+
+type Caminho = (string | number)[];
+type Mapa = Record<string, unknown>;
+
+// Campos de cada operação. As que estão com "null" ainda não têm os campos
+// definidos na especificação: o leitor as reconhece, mas não confere o conteúdo.
+const CAMPOS: Record<string, string[] | null> = {
+  vincar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "trecho", "espelhar", "nome"],
+  dobrar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "aba", "destino", "espelhar", "nome"],
+  prega: ["encostar_em", "tamanho", "por_cima", "camadas", "nome"],
+  virar: [],
+  girar: ["angulo", "peca"],
+  ampliar: [],
+  repetir: ["passos", "em"],
+  desenhar: [],
+  puxar: ["aba", "abrindo"],
+  achatar: ["canto", "tamanho", "camadas", "nome"],
+  colapsar: ["vales", "montanhas", "nome"],
+  juntar: ["peca", "em", "centro_com"],
+  transformar: null,
+  reversa: null,
+  cortar: null,
+  encaixar: null,
+  afundar: null,
+  inflar: null,
+};
+
+// O que a fase 1 do motor vai animar.
+const FASE_1 = new Set(["vincar", "dobrar", "prega", "virar", "girar", "ampliar", "repetir", "desenhar", "transformar"]);
+
+const COR = /^#[0-9a-f]{6}$/i;
+
+const ehMapa = (v: unknown): v is Mapa =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function lerPorcentagem(valor: unknown) {
+  const m = typeof valor === "string" && valor.match(/^(\d+(?:\.\d+)?)%$/);
+  const n = m ? Number(m[1]) : NaN;
+  return n >= 0 && n <= 100 ? n : null;
+}
+
+function lerProporcao(valor: unknown) {
+  if (typeof valor !== "string") return null;
+  const partes = valor.split(":").map((p) => {
+    const m = p.trim().match(/^(√?)(\d+(?:\.\d+)?)$/);
+    return m ? (m[1] ? Math.sqrt(Number(m[2])) : Number(m[2])) : 0;
+  });
+  if (partes.length !== 2 || partes.some((p) => p <= 0)) return null;
+  const menor = Math.min(...partes);
+  return { largura: partes[0] / menor, altura: partes[1] / menor };
+}
+
+class Leitor {
+  problemas: Problema[] = [];
+  private passo?: number;
+  private peca?: string;
+  // Dados da peça que está sendo lida.
+  private emCima: Papel["emCima"] = "lado";
+  private nomes = new Map<string, Tipo>();
+  private passosLidos = new Set<number>();
+  private copias: Set<string> | null = null;
+
+  constructor(
+    private doc: Document,
+    private linhas: LineCounter
+  ) {}
+
+  private anotar(nivel: Problema["nivel"], caminho: Caminho, mensagem: string) {
+    // Se o campo não existe, usa a linha do bloco onde ele deveria estar.
+    let linha: number | undefined;
+    for (let i = caminho.length; i >= 0 && linha === undefined; i--) {
+      const no = this.doc.getIn(caminho.slice(0, i), true);
+      if (isNode(no) && no.range) linha = this.linhas.linePos(no.range[0]).line;
+    }
+    this.problemas.push({ nivel, mensagem, passo: this.passo, peca: this.peca, linha });
+  }
+
+  private erro(caminho: Caminho, mensagem: string) {
+    this.anotar("erro", caminho, mensagem);
+  }
+
+  private campos(mapa: Mapa, aceitos: string[], caminho: Caminho) {
+    for (const campo of Object.keys(mapa)) {
+      if (!aceitos.includes(campo)) {
+        this.erro([...caminho, campo], `o campo "${campo}" não existe aqui${sugestao(campo, aceitos)}`);
+      }
+    }
+  }
+
+  private umDe(mapa: Mapa, campo: string, opcoes: string[], caminho: Caminho) {
+    const valor = mapa[campo];
+    if (valor !== undefined && !opcoes.includes(String(valor))) {
+      this.erro([...caminho, campo], `"${campo}" deve ser ${opcoes.join(" ou ")}`);
+    }
+  }
+
+  // ---------- estrutura ----------
+
+  ler(raiz: unknown): Animacao | null {
+    if (!ehMapa(raiz)) {
+      this.erro([], "o arquivo está vazio ou não tem o formato esperado");
+      return null;
+    }
+    this.campos(raiz, ["papel", "passos", "pecas", "montagem", "cena"], []);
+
+    let fundo: string | undefined;
+    if (raiz.cena !== undefined) {
+      if (ehMapa(raiz.cena)) {
+        this.campos(raiz.cena, ["fundo"], ["cena"]);
+        fundo = this.cor(raiz.cena, "fundo", ["cena"]);
+      } else this.erro(["cena"], '"cena" deve ser assim: { fundo: "#ab1f2b" }');
+    }
+
+    if (raiz.pecas === undefined) {
+      if (raiz.montagem !== undefined) {
+        this.erro(["montagem"], '"montagem" só funciona junto com "pecas"');
+      }
+      return { fundo, pecas: { unica: this.lerPeca(raiz, []) } };
+    }
+
+    for (const campo of ["papel", "passos"]) {
+      if (raiz[campo] !== undefined) {
+        this.erro([campo], `com "pecas", o campo "${campo}" fica dentro de cada peça`);
+      }
+    }
+    if (!ehMapa(raiz.pecas) || !Object.keys(raiz.pecas).length) {
+      this.erro(["pecas"], '"pecas" deve ter pelo menos uma peça com nome');
+      return null;
+    }
+    const pecas: Record<string, Peca> = {};
+    for (const [nome, peca] of Object.entries(raiz.pecas)) {
+      this.peca = nome;
+      if (ehMapa(peca)) {
+        this.campos(peca, ["papel", "passos"], ["pecas", nome]);
+        pecas[nome] = this.lerPeca(peca, ["pecas", nome]);
+      } else this.erro(["pecas", nome], `a peça "${nome}" precisa de "papel" e "passos"`);
+    }
+    this.peca = undefined;
+    return { fundo, pecas, montagem: this.lerMontagem(raiz.montagem, pecas) };
+  }
+
+  private lerMontagem(valor: unknown, pecas: Record<string, Peca>): Animacao["montagem"] {
+    if (!ehMapa(valor) || !ehMapa(valor.usar) || !Object.keys(valor.usar).length) {
+      this.erro(["montagem"], 'faltou "montagem" com "usar", dizendo quais peças entram no modelo');
+      return undefined;
+    }
+    this.campos(valor, ["usar", "passos"], ["montagem"]);
+    const usar: Record<string, string> = {};
+    for (const [copia, peca] of Object.entries(valor.usar)) {
+      usar[copia] = String(peca);
+      if (!Object.hasOwn(pecas, usar[copia])) {
+        this.erro(["montagem", "usar", copia], `não encontrei a peça "${peca}"${sugestao(String(peca), Object.keys(pecas))}`);
+      }
+    }
+    this.nomes = new Map();
+    this.passosLidos = new Set();
+    this.copias = new Set(Object.keys(usar));
+    const passos = this.lerPassos(valor.passos, ["montagem", "passos"]);
+    this.copias = null;
+    return { usar, passos };
+  }
+
+  private lerPeca(mapa: Mapa, caminho: Caminho): Peca {
+    this.nomes = new Map();
+    this.passosLidos = new Set();
+    const papel = this.lerPapel(mapa.papel, [...caminho, "papel"]);
+    this.emCima = papel.emCima;
+    return { papel, passos: this.lerPassos(mapa.passos, [...caminho, "passos"]) };
+  }
+
+  private lerPapel(valor: unknown, caminho: Caminho): Papel {
+    const papel: Papel = { largura: 1, altura: 1, emCima: "lado", frente: "", verso: "" };
+    if (!ehMapa(valor)) {
+      this.erro(caminho, 'faltou o "papel", com proporcao, frente e verso');
+      return papel;
+    }
+    this.campos(valor, ["proporcao", "em_cima", "frente", "verso"], caminho);
+    const proporcao = lerProporcao(valor.proporcao);
+    if (proporcao) Object.assign(papel, proporcao);
+    else this.erro([...caminho, "proporcao"], '"proporcao" deve ser largura:altura entre aspas, como "1:1", "1:2" ou "1:√2"');
+
+    this.umDe(valor, "em_cima", ["lado", "ponta"], caminho);
+    if (valor.em_cima === "ponta") {
+      papel.emCima = "ponta";
+      if (proporcao && proporcao.largura !== proporcao.altura) {
+        this.erro([...caminho, "em_cima"], '"em_cima: ponta" por enquanto só funciona com papel quadrado');
+      }
+    }
+    papel.frente = this.cor(valor, "frente", caminho) ?? "";
+    papel.verso = this.cor(valor, "verso", caminho) ?? "";
+    return papel;
+  }
+
+  private cor(mapa: Mapa, campo: string, caminho: Caminho) {
+    const valor = mapa[campo];
+    if (typeof valor === "string" && COR.test(valor)) return valor;
+    this.erro([...caminho, campo], `"${campo}" deve ser uma cor entre aspas, como "#1f7a55"`);
+    return undefined;
+  }
+
+  private lerPassos(valor: unknown, caminho: Caminho): Passo[] {
+    if (!Array.isArray(valor) || !valor.length) {
+      this.erro(caminho, 'faltou a lista de "passos"');
+      return [];
+    }
+    const passos: Passo[] = [];
+    let anterior = 0;
+    valor.forEach((item, i) => {
+      const aqui = [...caminho, i];
+      this.passo = undefined;
+      if (!ehMapa(item) || !Number.isInteger(item.n) || Number(item.n) < 1) {
+        this.erro(aqui, `o ${i + 1}º item da lista precisa de "n", o número do passo no PDF`);
+        return;
+      }
+      const n = Number(item.n);
+      this.passo = n;
+      this.campos(item, ["n", "texto", "fazer"], aqui);
+      if (n <= anterior) this.erro([...aqui, "n"], `os passos devem estar em ordem, e este vem depois do ${anterior}`);
+      anterior = n;
+      if (item.texto !== undefined && typeof item.texto !== "string") {
+        this.erro([...aqui, "texto"], '"texto" deve ser um texto');
+      }
+
+      const fazer: Acao[] = [];
+      if (Array.isArray(item.fazer) && item.fazer.length) {
+        item.fazer.forEach((acao, j) => {
+          const lida = this.lerAcao(acao, [...aqui, "fazer", j]);
+          if (lida) fazer.push(lida);
+        });
+      } else this.erro([...aqui, "fazer"], 'faltou "fazer", com pelo menos uma operação');
+
+      this.passosLidos.add(n);
+      passos.push({ n, texto: typeof item.texto === "string" ? item.texto : undefined, fazer });
+    });
+    this.passo = undefined;
+    return passos;
+  }
+
+  // ---------- operações ----------
+
+  private lerAcao(valor: unknown, caminho: Caminho): Acao | null {
+    const chaves = ehMapa(valor) ? Object.keys(valor) : [];
+    if (!ehMapa(valor) || chaves.length !== 1) {
+      this.erro(caminho, "cada item de \"fazer\" deve ter uma operação só, como: - virar: horizontal");
+      return null;
+    }
+    const operacao = chaves[0];
+    const campos = valor[operacao];
+    const aqui = [...caminho, operacao];
+    if (!Object.hasOwn(CAMPOS, operacao)) {
+      this.erro(aqui, `a operação "${operacao}" não existe${sugestao(operacao, Object.keys(CAMPOS))}`);
+      return null;
+    }
+    if (!FASE_1.has(operacao)) {
+      this.anotar("aviso", aqui, `"${operacao}" só será animada numa fase futura do motor`);
+    }
+
+    const aceitos = CAMPOS[operacao];
+    if (aceitos === null) return { operacao, campos };
+
+    // Operações de um valor só.
+    if (operacao === "virar") {
+      this.umDe({ virar: campos }, "virar", ["horizontal", "vertical"], caminho);
+      if (campos === undefined || campos === null) this.erro(aqui, '"virar" deve ser horizontal ou vertical');
+      return { operacao, campos };
+    }
+    if (operacao === "ampliar") {
+      this.referencia(campos, aqui);
+      return { operacao, campos };
+    }
+    if (operacao === "desenhar") {
+      if (typeof campos !== "string") this.erro(aqui, '"desenhar" deve ter o nome do desenho');
+      return { operacao, campos };
+    }
+
+    if (!ehMapa(campos)) {
+      this.erro(aqui, `"${operacao}" precisa de campos, entre chaves`);
+      return null;
+    }
+    this.campos(campos, aceitos, aqui);
+    this.camposComuns(campos, aqui);
+
+    if (operacao === "vincar" || operacao === "dobrar") this.lerDobra(operacao, campos, aqui);
+    if (operacao === "prega") {
+      this.exigir(campos, "encostar_em", aqui, (v, c) => this.referencia(v, c, "linha"));
+      this.exigir(campos, "tamanho", aqui);
+      this.exigir(campos, "por_cima", aqui);
+      this.umDe(campos, "por_cima", ["cima", "baixo", "esquerda", "direita"], aqui);
+    }
+    if (operacao === "girar") {
+      this.exigir(campos, "angulo", aqui, (v, c) => {
+        if (typeof v !== "number") this.erro(c, '"angulo" deve ser um número em graus');
+      });
+    }
+    if (operacao === "repetir") this.lerRepetir(campos, aqui);
+    if (operacao === "puxar") {
+      this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
+      if (campos.abrindo !== undefined) this.lista(campos.abrindo, [...aqui, "abrindo"]);
+    }
+    if (operacao === "achatar") {
+      this.exigir(campos, "canto", aqui, (v, c) => this.referencia(v, c));
+      this.exigir(campos, "tamanho", aqui);
+    }
+    if (operacao === "colapsar") {
+      for (const campo of ["vales", "montanhas"]) {
+        this.exigir(campos, campo, aqui, (v, c) => this.lista(v, c, (item, onde) => {
+          if (!ehMapa(item)) return this.referencia(item, onde, "linha");
+          this.campos(item, ["linha", "trecho"], onde);
+          this.exigir(item, "linha", onde, (l, cl) => this.referencia(l, cl, "linha"));
+          this.exigir(item, "trecho", onde, (t, ct) => this.par(t, ct));
+        }));
+      }
+    }
+    if (operacao === "juntar") {
+      this.exigir(campos, "peca", aqui);
+      this.exigir(campos, "em", aqui);
+    }
+    for (const campo of operacao === "juntar" ? ["peca", "em"] : ["peca"]) {
+      const copia = campos[campo];
+      if (copia === undefined) continue;
+      if (!this.copias) this.erro([...aqui, campo], `"${campo}" só funciona dentro de "montagem"`);
+      else if (!this.copias.has(String(copia))) {
+        this.erro([...aqui, campo], `não encontrei a cópia "${copia}"${sugestao(String(copia), this.copias)}`);
+      }
+    }
+
+    // O nome só vale daqui em diante, por isso é guardado no fim.
+    if (campos.nome !== undefined) {
+      const tipo = operacao === "vincar" || operacao === "dobrar" ? "linha" : "parte";
+      this.batizar(campos.nome, tipo, campos.espelhar === "sim", [...aqui, "nome"]);
+    }
+    return { operacao, campos };
+  }
+
+  private exigir(mapa: Mapa, campo: string, caminho: Caminho, conferir?: (v: unknown, c: Caminho) => void) {
+    if (mapa[campo] === undefined) this.erro(caminho, `faltou o campo "${campo}"`);
+    else conferir?.(mapa[campo], [...caminho, campo]);
+  }
+
+  private camposComuns(campos: Mapa, caminho: Caminho) {
+    this.umDe(campos, "tipo", ["vale", "montanha"], caminho);
+    this.umDe(campos, "espelhar", ["sim", "nao"], caminho);
+
+    const { camadas, tamanho, destino } = campos;
+    if (camadas !== undefined && camadas !== "todas" && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
+      this.erro([...caminho, "camadas"], '"camadas" deve ser um número a partir de 1, ou todas');
+    }
+    if (tamanho !== undefined) {
+      const lista = Array.isArray(tamanho) ? tamanho : [tamanho];
+      if (lista.length > 2 || !lista.length || lista.some((t) => !lerPorcentagem(t))) {
+        this.erro([...caminho, "tamanho"], '"tamanho" deve ser uma porcentagem, como 6%, ou duas, como [6%, 8%]');
+      }
+    }
+    if (destino !== undefined) {
+      const m = typeof destino === "string" && destino.match(/^entre (\d+) e (\d+)$/);
+      if (!m || Number(m[2]) !== Number(m[1]) + 1) {
+        this.erro([...caminho, "destino"], '"destino" deve ser entre duas camadas seguidas, como: entre 1 e 2');
+      }
+    }
+  }
+
+  private lerDobra(operacao: string, campos: Mapa, caminho: Caminho) {
+    const formas = [
+      campos.levar !== undefined || campos.ate !== undefined,
+      campos.linha !== undefined,
+      campos.canto !== undefined,
+    ].filter(Boolean).length;
+    if (formas !== 1) {
+      this.erro(caminho, `diga onde ${operacao} de um jeito só: "levar" e "ate", "linha", ou "canto" e "tamanho"`);
+    }
+
+    if (campos.levar !== undefined || campos.ate !== undefined) {
+      let levar: Tipo | null = null;
+      let ate: Tipo | null = null;
+      this.exigir(campos, "levar", caminho, (v, c) => (levar = this.referencia(v, c)));
+      this.exigir(campos, "ate", caminho, (v, c) => (ate = this.referencia(v, c)));
+      if (levar && ate && levar !== ate && levar !== "parte" && ate !== "parte") {
+        this.erro(caminho, `"levar" é ${levar} e "ate" é ${ate}. Leve ponto até ponto, ou linha até linha`);
+      }
+    }
+    if (campos.linha !== undefined) {
+      this.linha(campos.linha, [...caminho, "linha"]);
+      if (operacao === "dobrar" && campos.mover === undefined && campos.aba === undefined) {
+        this.erro(caminho, 'com "linha", diga também qual parte se move, em "mover"');
+      }
+    }
+    if (campos.canto !== undefined) {
+      this.referencia(campos.canto, [...caminho, "canto"]);
+      this.exigir(campos, "tamanho", caminho);
+    }
+    if (campos.mover !== undefined) this.referencia(campos.mover, [...caminho, "mover"]);
+    if (campos.aba !== undefined) this.referencia(campos.aba, [...caminho, "aba"]);
+    if (campos.trecho !== undefined) this.par(campos.trecho, [...caminho, "trecho"]);
+  }
+
+  private lerRepetir(campos: Mapa, caminho: Caminho) {
+    this.exigir(campos, "passos", caminho, (v, c) => {
+      if (!Array.isArray(v) || !v.length) return this.erro(c, '"passos" deve ser uma lista, como [11, 13]');
+      v.forEach((n, i) => {
+        if (!this.passosLidos.has(Number(n))) {
+          this.erro([...c, i], `não dá para repetir o passo ${n}, porque ele não existe antes deste`);
+        }
+      });
+    });
+    this.exigir(campos, "em", caminho, (v, c) => this.lista(v, c));
+  }
+
+  // ---------- referências ----------
+
+  private referencia(valor: unknown, caminho: Caminho, esperado?: "ponto" | "linha"): Tipo | null {
+    if (ehMapa(valor)) {
+      if (esperado === "linha") {
+        this.erro(caminho, "aqui precisa ser uma linha, e isto é um ponto");
+        return null;
+      }
+      this.campos(valor, ["em", "a"], caminho);
+      this.exigir(valor, "em", caminho, (v, c) => this.referencia(v, c, "linha"));
+      this.exigir(valor, "a", caminho, (v, c) => this.porcentagem(v, c));
+      return "ponto";
+    }
+    if (typeof valor !== "string") {
+      this.erro(caminho, "aqui precisa ser um ponto ou uma linha do papel");
+      return null;
+    }
+    const r = conferirReferencia(valor.trim(), this.emCima, this.nomes);
+    if ("erro" in r) {
+      this.erro(caminho, r.erro);
+      return null;
+    }
+    if (esperado && r.tipo !== "parte" && r.tipo !== esperado) {
+      this.erro(caminho, `aqui precisa ser ${esperado === "linha" ? "uma linha" : "um ponto"}, e "${valor}" é ${r.tipo === "linha" ? "uma linha" : "um ponto"}`);
+      return null;
+    }
+    return r.tipo;
+  }
+
+  private linha(valor: unknown, caminho: Caminho) {
+    if (!ehMapa(valor)) {
+      this.referencia(valor, caminho, "linha");
+      return;
+    }
+    this.campos(valor, ["por", "paralela", "em", "a", "angulo"], caminho);
+    if (valor.paralela !== undefined) {
+      this.referencia(valor.paralela, [...caminho, "paralela"], "linha");
+      this.exigir(valor, "por", caminho, (v, c) => this.referencia(v, c, "ponto"));
+    } else if (valor.em !== undefined) {
+      this.referencia(valor.em, [...caminho, "em"], "linha");
+      this.exigir(valor, "a", caminho, (v, c) => this.porcentagem(v, c));
+      this.exigir(valor, "angulo", caminho);
+    } else {
+      this.exigir(valor, "por", caminho, (v, c) => this.par(v, c, "ponto"));
+    }
+  }
+
+  private par(valor: unknown, caminho: Caminho, esperado?: "ponto") {
+    if (!Array.isArray(valor) || valor.length !== 2) {
+      this.erro(caminho, "aqui precisam ser duas referências, como [A, B]");
+      return;
+    }
+    valor.forEach((v, i) => this.referencia(v, [...caminho, i], esperado));
+  }
+
+  private lista(
+    valor: unknown,
+    caminho: Caminho,
+    conferir: (v: unknown, c: Caminho) => void = (v, c) => this.referencia(v, c)
+  ) {
+    if (!Array.isArray(valor) || !valor.length) {
+      this.erro(caminho, "aqui precisa ser uma lista, entre colchetes");
+      return;
+    }
+    valor.forEach((v, i) => conferir(v, [...caminho, i]));
+  }
+
+  private porcentagem(valor: unknown, caminho: Caminho) {
+    if (lerPorcentagem(valor) === null) this.erro(caminho, "aqui precisa ser uma porcentagem de 0% a 100%");
+  }
+
+  private batizar(nome: unknown, tipo: Tipo, espelhado: boolean, caminho: Caminho) {
+    if (typeof nome !== "string" || !NOME_VALIDO.test(nome) || RESERVADOS.has(nome)) {
+      this.erro(caminho, `"${nome}" não serve como nome. Use letras minúsculas sem acento, números e _`);
+      return;
+    }
+    const nomes = [nome];
+    if (espelhado) {
+      const par = nome.endsWith("_esq") ? nome.replace(/_esq$/, "_dir") : nome.replace(/_dir$/, "_esq");
+      if (par === nome) this.erro(caminho, `com "espelhar", o nome deve terminar em _esq ou _dir`);
+      else nomes.push(par);
+    }
+    for (const n of nomes) {
+      if (this.nomes.has(n)) this.erro(caminho, `o nome "${n}" já foi usado antes`);
+      this.nomes.set(n, tipo);
+    }
+  }
+}
+
+export function lerAnimacao(texto: string): Leitura {
+  // Sem aspas, o YAML trata a cor como comentário e o erro dele não ajuda.
+  const semAspas = texto
+    .split("\n")
+    .flatMap((l, i) => (/^[^#"']*(?:"[^"]*"[^#"']*)*:\s+#[0-9a-f]{3,8}\b/i.test(l) ? [i + 1] : []));
+  if (semAspas.length) {
+    return {
+      animacao: null,
+      problemas: semAspas.map((linha) => ({
+        nivel: "erro",
+        linha,
+        mensagem: 'a cor precisa de aspas, como "#1f7a55"',
+      })),
+    };
+  }
+
+  const linhas = new LineCounter();
+  const doc = parseDocument(texto, { lineCounter: linhas });
+  if (doc.errors.length) {
+    return {
+      animacao: null,
+      problemas: doc.errors.map((e) => ({
+        nivel: "erro",
+        linha: linhas.linePos(e.pos[0]).line,
+        mensagem: `o arquivo não é um YAML válido (${e.message.split("\n")[0].replace(/ at line .*/, "")})`,
+      })),
+    };
+  }
+
+  const leitor = new Leitor(doc, linhas);
+  const animacao = leitor.ler(doc.toJS());
+  const temErro = leitor.problemas.some((p) => p.nivel === "erro");
+  return { animacao: temErro ? null : animacao, problemas: leitor.problemas };
+}
+
+export function descrever({ passo, peca, linha, mensagem }: Problema) {
+  const onde = [
+    peca && `peça ${peca}`,
+    passo && `passo ${passo}`,
+    linha && `linha ${linha}`,
+  ].filter(Boolean);
+  return onde.length ? `${onde.join(", ")}: ${mensagem}` : mensagem;
+}

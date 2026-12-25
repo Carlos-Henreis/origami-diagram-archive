@@ -1,0 +1,54 @@
+// Formato dos arquivos de passos (src/content/animations/<slug>.yaml).
+
+export type Problema = {
+  // "erro" barra a publicação; "aviso" só informa.
+  nivel: "erro" | "aviso";
+  mensagem: string;
+  passo?: number;
+  peca?: string;
+  // Linha do arquivo, contando de 1.
+  linha?: number;
+};
+
+export type Papel = {
+  // Largura e altura, com o lado menor valendo 1.
+  largura: number;
+  altura: number;
+  emCima: "lado" | "ponta";
+  frente: string;
+  verso: string;
+};
+
+export type Acao = {
+  operacao: string;
+  // Os campos como estão no arquivo, já conferidos.
+  campos: unknown;
+};
+
+export type Passo = {
+  n: number;
+  texto?: string;
+  fazer: Acao[];
+};
+
+export type Peca = {
+  papel: Papel;
+  passos: Passo[];
+};
+
+export type Animacao = {
+  fundo?: string;
+  // Modelos de uma folha só têm uma peça, chamada "unica".
+  pecas: Record<string, Peca>;
+  montagem?: {
+    // Nome da cópia -> nome da peça.
+    usar: Record<string, string>;
+    passos: Passo[];
+  };
+};
+
+export type Leitura = {
+  // null quando há algum erro.
+  animacao: Animacao | null;
+  problemas: Problema[];
+};

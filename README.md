@@ -20,6 +20,17 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Animações de dobras
+
+Cada modelo pode ter um arquivo de passos em `src/content/animations/<slug>.yaml`, com o mesmo slug do diagrama.
+
+```bash
+npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de cada erro
+npm test            # testes do leitor
+```
+
+A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
