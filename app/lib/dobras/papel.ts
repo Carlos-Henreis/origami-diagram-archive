@@ -29,6 +29,8 @@ export type Face = {
   camada: number;
   // Abas com nome a que a face pertence.
   abas: string[];
+  // Que parte de cada prega ela é, e a camada que tinha antes da prega.
+  pregas?: Record<string, { parte: "cobre" | "tira" | "coberta"; camada: number }>;
   // Onde a face estava no começo do movimento, e qual movimento ela faz.
   inicio?: { m: Matriz; camada: number };
   movimento?: number;
@@ -42,6 +44,8 @@ export type Escolha = {
   camadas?: number | "todas";
   aba?: string;
   destino?: [number, number];
+  // Só dobra o papel que cruza a reta entre estes dois pontos, medidos ao longo dela.
+  entre?: P;
 };
 
 export type Plano = {
@@ -57,7 +61,7 @@ export type Plano = {
 };
 
 // Divide a face pela reta: [parte à esquerda, parte à direita].
-function dividir(f: Face, reta: Reta): [Face | null, Face | null] {
+export function dividir(f: Face, reta: Reta): [Face | null, Face | null] {
   const d = lugar(f).map((p) => distancia(reta, p));
   const parte = (s: number) => {
     const o: P[] = [];
@@ -73,7 +77,7 @@ function dividir(f: Face, reta: Reta): [Face | null, Face | null] {
 }
 
 // Trecho da face que está em cima da reta, medido ao longo dela.
-function trechoNaReta(f: Face, reta: Reta): P | null {
+export function trechoNaReta(f: Face, reta: Reta): P | null {
   const t = lugar(f).filter((p) => Math.abs(distancia(reta, p)) < EPS * 10).map((p) => aoLongo(reta, p));
   const [a, b] = [Math.min(...t), Math.max(...t)];
   return t.length > 1 && b - a > EPS * 10 ? [a, b] : null;
@@ -117,6 +121,7 @@ export function planejar(
     if (!ta) return;
     partes.forEach((b, j) => {
       const tb = b.fica && trechoNaReta(b.fica, reta);
+      if (escolha.entre && !comum(ta, escolha.entre)) return;
       if (tb && comum(ta, tb) && mesmaMatriz(a.f.m, b.f.m) && (i === j || vizinhas(a.move!, b.fica!))) {
         ligacoes.push({ i, j, camada: a.f.camada, ordem: 1, trecho: [Math.max(ta[0], tb[0]), Math.min(ta[1], tb[1])] });
       }
@@ -144,7 +149,7 @@ export function planejar(
 
   // Tudo que está preso às sementes, do lado que se move, vai junto.
   const movem = new Set<number>(sementes.map((l) => l.i));
-  if (camadas === "todas") partes.forEach((p, i) => p.move && movem.add(i));
+  if (camadas === "todas" && !escolha.entre) partes.forEach((p, i) => p.move && movem.add(i));
   else {
     const livres = new Set(sementes);
     const fila = [...movem];
@@ -247,6 +252,8 @@ export function pregar(faces: Face[], montanha: Reta, vale: Reta) {
   // O que cobre continua na frente de tudo.
   const teto = Math.max(...segundas.map((f) => f.camada)) + 1;
   return {
+    montanha: a.vincoNaFolha,
+    vale: b.vincoNaFolha,
     vincos: [...a.vincoNaFolha, ...b.vincoNaFolha],
     vinco: a.vinco,
     faces: numerar([...segundas, ...paradas.map((f) => ({ ...f, camada: f.camada + teto }))]),

@@ -13,6 +13,9 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "prega") return "Pleat fold";
   if (acao === "virar") return "Turn the paper over";
   if (acao === "girar") return "Rotate the model";
+  if (acao === "puxar") return "Pull out the flap";
+  if (acao === "achatar") return "Open and squash";
+  if (acao === "desenhar") return "Draw the details";
   return "Enlarged view";
 }
 
