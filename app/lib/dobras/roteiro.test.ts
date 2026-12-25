@@ -20,7 +20,7 @@ function montar(texto: string) {
 const erro = (texto: string) =>
   montarRoteiro(texto).problemas.filter((p) => p.nivel === "erro").map(descrever)[0];
 
-const modelo = (slug: string) => montar(readFileSync(`src/content/animations/${slug}.yaml`, "utf8"));
+const modelo = (slug: string) => montar(readFileSync(`src/content/animations/${slug}/animation.yaml`, "utf8"));
 
 // Lugar de cada face no fim do quadro, refazendo o movimento que a tela faz.
 function fim(q: Quadro): P[][] {
@@ -138,12 +138,12 @@ test("gato: a ponta da cabeça dobra para trás e as orelhas continuam em pé", 
 });
 
 test("colapsar: avisa quando os vincos não fecham planos", () => {
-  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram.yaml", "utf8");
+  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram/animation.yaml", "utf8");
   assert.match(erro(texto.replace("montanhas: [h1, h2]", "montanhas: [h1]")), /passo 7, .*(não fecham planos|não separam)/);
 });
 
 test("colapsar: avisa quando vales e montanhas se atravessam", () => {
-  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram.yaml", "utf8");
+  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram/animation.yaml", "utf8");
   const trocado = texto.replace("            - c_esq\n", "").replace("montanhas: [h1, h2]", "montanhas: [h1, h2, c_esq]");
   assert.match(erro(trocado), /passaria por dentro dele mesmo/);
 });
@@ -161,12 +161,12 @@ test("puxar: a ponta volta para o lugar que tinha na folha aberta", () => {
 });
 
 test("achatar: avisa quando o tamanho não fecha", () => {
-  const texto = readFileSync("src/content/animations/christmas-origami-snowman.yaml", "utf8");
+  const texto = readFileSync("src/content/animations/christmas-origami-snowman/animation.yaml", "utf8");
   assert.match(erro(texto.replace("[5.5%, 12%]", "[20%, 5.5%]")), /não achata com esse "tamanho"/);
 });
 
 test("canto: avisa quando outra parte do papel invade a quina, e um canto menor resolve", () => {
-  const texto = readFileSync("src/content/animations/christmas-origami-snowman.yaml", "utf8").replace("[5.5%, 12%]", "[5%, 12%]");
+  const texto = readFileSync("src/content/animations/christmas-origami-snowman/animation.yaml", "utf8").replace("[5.5%, 12%]", "[5%, 12%]");
   assert.match(erro(texto), /passo 13, .*Diminua o "tamanho"/);
   assert.deepEqual(montarRoteiro(texto.replace("[4.5%, 8.5%]", "[4%, 8%]")).problemas, []);
 });

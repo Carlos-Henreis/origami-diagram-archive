@@ -45,6 +45,13 @@ export default config({
           publicPath: '/pdfs'
         }),
 
+        animation: fields.file({
+          label: 'Animation',
+          description: 'Folding steps file (.yaml). Leave empty if the model has no 3D animation.',
+          directory: 'src/content/animations',
+          publicPath: '/animations'
+        }),
+
         description: fields.markdoc({
           label: 'Full Description',
           options: {

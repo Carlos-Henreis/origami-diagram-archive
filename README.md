@@ -22,14 +22,14 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Animações de dobras
 
-Cada modelo pode ter um arquivo de passos em `src/content/animations/<slug>.yaml`, com o mesmo slug do diagrama.
+Cada modelo pode ter um arquivo de passos. No Keystatic, envie o `.yaml` no campo "Animation" do diagrama. Ele fica em `src/content/animations/<slug>/animation.yaml`, e a animação aparece na página do modelo quando está completa.
 
 ```bash
 npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de cada erro
 npm test            # testes do leitor e da geometria
 ```
 
-Para ver o resultado, abra `/animation-test`. O motor lê o arquivo (`leitor.ts`), calcula as dobras no servidor (`roteiro.ts`) e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
+Para ver todas juntas, inclusive as incompletas, abra `/animation-test`. O motor lê o arquivo (`leitor.ts`), calcula as dobras no servidor (`roteiro.ts`) e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
 

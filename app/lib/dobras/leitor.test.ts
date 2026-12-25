@@ -16,7 +16,7 @@ const V2 = "vincar: { levar: canto.topo, ate: centro, nome: v2 }";
 
 for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"]) {
   test(`${slug} não tem erros`, () => {
-    const texto = readFileSync(`src/content/animations/${slug}.yaml`, "utf8");
+    const texto = readFileSync(`src/content/animations/${slug}/animation.yaml`, "utf8");
     assert.deepEqual(erros(texto), []);
     assert.ok(lerAnimacao(texto).animacao);
   });
