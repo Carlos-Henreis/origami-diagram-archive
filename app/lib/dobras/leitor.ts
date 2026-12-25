@@ -34,9 +34,6 @@ const CAMPOS: Record<string, string[] | null> = {
   inflar: null,
 };
 
-// O que a fase 1 do motor vai animar.
-const FASE_1 = new Set(["vincar", "dobrar", "prega", "virar", "girar", "ampliar", "repetir", "desenhar", "transformar"]);
-
 const COR = /^#[0-9a-f]{6}$/i;
 
 const ehMapa = (v: unknown): v is Mapa =>
@@ -75,13 +72,16 @@ class Leitor {
   ) {}
 
   private anotar(nivel: Problema["nivel"], caminho: Caminho, mensagem: string) {
-    // Se o campo não existe, usa a linha do bloco onde ele deveria estar.
-    let linha: number | undefined;
-    for (let i = caminho.length; i >= 0 && linha === undefined; i--) {
+    this.problemas.push({ nivel, mensagem, passo: this.passo, peca: this.peca, linha: this.linhaDe(caminho) });
+  }
+
+  // Se o campo não existe, usa a linha do bloco onde ele deveria estar.
+  private linhaDe(caminho: Caminho) {
+    for (let i = caminho.length; i >= 0; i--) {
       const no = this.doc.getIn(caminho.slice(0, i), true);
-      if (isNode(no) && no.range) linha = this.linhas.linePos(no.range[0]).line;
+      if (isNode(no) && no.range) return this.linhas.linePos(no.range[0]).line;
     }
-    this.problemas.push({ nivel, mensagem, passo: this.passo, peca: this.peca, linha });
+    return undefined;
   }
 
   private erro(caminho: Caminho, mensagem: string) {
@@ -260,26 +260,23 @@ class Leitor {
       this.erro(aqui, `a operação "${operacao}" não existe${sugestao(operacao, Object.keys(CAMPOS))}`);
       return null;
     }
-    if (!FASE_1.has(operacao)) {
-      this.anotar("aviso", aqui, `"${operacao}" só será animada numa fase futura do motor`);
-    }
 
     const aceitos = CAMPOS[operacao];
-    if (aceitos === null) return { operacao, campos };
+    if (aceitos === null) return { operacao, campos, linha: this.linhaDe(aqui) };
 
     // Operações de um valor só.
     if (operacao === "virar") {
       this.umDe({ virar: campos }, "virar", ["horizontal", "vertical"], caminho);
       if (campos === undefined || campos === null) this.erro(aqui, '"virar" deve ser horizontal ou vertical');
-      return { operacao, campos };
+      return { operacao, campos, linha: this.linhaDe(aqui) };
     }
     if (operacao === "ampliar") {
       this.referencia(campos, aqui);
-      return { operacao, campos };
+      return { operacao, campos, linha: this.linhaDe(aqui) };
     }
     if (operacao === "desenhar") {
       if (typeof campos !== "string") this.erro(aqui, '"desenhar" deve ter o nome do desenho');
-      return { operacao, campos };
+      return { operacao, campos, linha: this.linhaDe(aqui) };
     }
 
     if (!ehMapa(campos)) {
@@ -338,7 +335,7 @@ class Leitor {
       const tipo = operacao === "vincar" || operacao === "dobrar" ? "linha" : "parte";
       this.batizar(campos.nome, tipo, campos.espelhar === "sim", [...aqui, "nome"]);
     }
-    return { operacao, campos };
+    return { operacao, campos, linha: this.linhaDe(aqui) };
   }
 
   private exigir(mapa: Mapa, campo: string, caminho: Caminho, conferir?: (v: unknown, c: Caminho) => void) {

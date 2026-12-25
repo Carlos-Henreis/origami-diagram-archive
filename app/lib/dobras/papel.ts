@@ -1,0 +1,255 @@
+import {
+  EPS,
+  aoLongo,
+  aplicar,
+  area,
+  compor,
+  distancia,
+  espelho,
+  inversa,
+  mesmaMatriz,
+  menos,
+  sobrepoe,
+  soma,
+  tamanho,
+  type Matriz,
+  type P,
+  type Reta,
+  type Segmento,
+} from "./plano";
+
+// O papel é um conjunto de faces planas. Cada face guarda o seu lugar na folha
+// aberta (o) e a transformação que a leva para o lugar atual (m), sempre como
+// quem olha vê o modelo.
+
+export type Face = {
+  o: P[];
+  m: Matriz;
+  // Quanto maior, mais perto de quem olha.
+  camada: number;
+  // Abas com nome a que a face pertence.
+  abas: string[];
+  // Onde a face estava no começo do movimento, e qual movimento ela faz.
+  inicio?: { m: Matriz; camada: number };
+  movimento?: number;
+};
+
+export class ErroDobra extends Error {}
+
+export const lugar = (f: Face) => f.o.map((p) => aplicar(f.m, p));
+
+export type Escolha = {
+  camadas?: number | "todas";
+  aba?: string;
+  destino?: [number, number];
+};
+
+export type Plano = {
+  reta: Reta;
+  // +1 se a parte que se move fica à esquerda da direção da reta.
+  sentido: 1 | -1;
+  tipo: "vale" | "montanha";
+  movem: Face[];
+  ficam: Face[];
+  // O vinco, no lugar atual e na folha aberta.
+  vinco: Segmento[];
+  vincoNaFolha: Segmento[];
+};
+
+// Divide a face pela reta: [parte à esquerda, parte à direita].
+function dividir(f: Face, reta: Reta): [Face | null, Face | null] {
+  const d = lugar(f).map((p) => distancia(reta, p));
+  const parte = (s: number) => {
+    const o: P[] = [];
+    f.o.forEach((p, i) => {
+      const j = (i + 1) % f.o.length;
+      const [a, b] = [d[i] * s, d[j] * s];
+      if (a >= -EPS) o.push(p);
+      if ((a > EPS && b < -EPS) || (a < -EPS && b > EPS)) o.push(soma(p, menos(f.o[j], p), a / (a - b)));
+    });
+    return o.length > 2 && Math.abs(area(o)) > EPS ? { ...f, o } : null;
+  };
+  return [parte(1), parte(-1)];
+}
+
+// Trecho da face que está em cima da reta, medido ao longo dela.
+function trechoNaReta(f: Face, reta: Reta): P | null {
+  const t = lugar(f).filter((p) => Math.abs(distancia(reta, p)) < EPS * 10).map((p) => aoLongo(reta, p));
+  const [a, b] = [Math.min(...t), Math.max(...t)];
+  return t.length > 1 && b - a > EPS * 10 ? [a, b] : null;
+}
+
+const comum = (a: P, b: P) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > EPS * 10;
+
+// As duas faces são vizinhas na folha aberta?
+function vizinhas(a: Face, b: Face) {
+  return a.o.some((p, i) => {
+    const d = menos(a.o[(i + 1) % a.o.length], p);
+    const t = tamanho(d);
+    if (t < EPS) return false;
+    const reta: Reta = { p, d: [d[0] / t, d[1] / t] };
+    return b.o.some((q, j) => {
+      const r = b.o[(j + 1) % b.o.length];
+      if (Math.abs(distancia(reta, q)) > EPS * 10 || Math.abs(distancia(reta, r)) > EPS * 10) return false;
+      const [s, u] = [aoLongo(reta, q), aoLongo(reta, r)];
+      return comum([0, t], [Math.min(s, u), Math.max(s, u)]);
+    });
+  });
+}
+
+// Escolhe o que se move numa dobra e confere se ela é possível.
+export function planejar(
+  faces: Face[],
+  reta: Reta,
+  sentido: 1 | -1,
+  tipo: Plano["tipo"],
+  escolha: Escolha
+): Plano {
+  const partes = faces.map((f) => {
+    const [esq, dir] = dividir(f, reta);
+    return sentido === 1 ? { f, move: esq, fica: dir } : { f, move: dir, fica: esq };
+  });
+
+  // Ligações: lugares em que o papel atravessa a reta sem estar dobrado nela.
+  const ligacoes: { i: number; j: number; trecho: P; camada: number; ordem: number }[] = [];
+  partes.forEach((a, i) => {
+    const ta = a.move && trechoNaReta(a.move, reta);
+    if (!ta) return;
+    partes.forEach((b, j) => {
+      const tb = b.fica && trechoNaReta(b.fica, reta);
+      if (tb && comum(ta, tb) && mesmaMatriz(a.f.m, b.f.m) && (i === j || vizinhas(a.move!, b.fica!))) {
+        ligacoes.push({ i, j, camada: a.f.camada, ordem: 1, trecho: [Math.max(ta[0], tb[0]), Math.min(ta[1], tb[1])] });
+      }
+    });
+  });
+  if (!ligacoes.length) throw new ErroDobra("a dobra não passa pelo papel");
+
+  for (const l of ligacoes) {
+    const acima = ligacoes.filter((k) => k.camada > l.camada && comum(k.trecho, l.trecho));
+    l.ordem = 1 + new Set(acima.map((k) => k.camada)).size;
+  }
+  const total = Math.max(...ligacoes.map((l) => l.ordem));
+
+  const { camadas, aba } = escolha;
+  let sementes = ligacoes;
+  if (aba !== undefined) {
+    sementes = ligacoes.filter((l) => faces[l.i].abas.includes(aba));
+    if (!sementes.length) throw new ErroDobra(`a dobra não passa pela aba "${aba}"`);
+  } else if (camadas === undefined) {
+    if (total > 1) throw new ErroDobra(`a dobra pega ${total} camadas. Diga quantas dobrar, em "camadas"`);
+  } else if (camadas !== "todas") {
+    if (camadas > total) throw new ErroDobra(`"camadas: ${camadas}" não dá, porque aqui só há ${total}`);
+    sementes = ligacoes.filter((l) => l.ordem <= camadas);
+  }
+
+  // Tudo que está preso às sementes, do lado que se move, vai junto.
+  const movem = new Set<number>(sementes.map((l) => l.i));
+  if (camadas === "todas") partes.forEach((p, i) => p.move && movem.add(i));
+  else {
+    const livres = new Set(sementes);
+    const fila = [...movem];
+    while (fila.length) {
+      const i = fila.pop()!;
+      partes.forEach((p, k) => {
+        if (!p.move || movem.has(k) || !vizinhas(partes[i].move!, p.move)) return;
+        const presa = ligacoes.find((l) => l.i === k && !livres.has(l));
+        if (presa) {
+          const daqui = Math.max(...sementes.map((l) => l.ordem));
+          throw new ErroDobra(`dobra impossível: a camada ${daqui} está presa à camada ${presa.ordem}`);
+        }
+        movem.add(k);
+        fila.push(k);
+      });
+    }
+  }
+
+  const plano: Plano = { reta, sentido, tipo, movem: [], ficam: [], vinco: [], vincoNaFolha: [] };
+  partes.forEach((p, i) => {
+    if (!movem.has(i)) plano.ficam.push(p.f);
+    else {
+      plano.movem.push(p.move!);
+      if (p.fica) plano.ficam.push(p.fica);
+    }
+  });
+
+  if (tipo === "vale" && !escolha.destino) {
+    const tampa = plano.ficam.some((f) =>
+      plano.movem.some((g) => f.camada > g.camada && sobrepoe(lugar(f), lugar(g)))
+    );
+    if (tampa) throw new ErroDobra("dobra impossível: há papel na frente da aba que se move");
+  }
+
+  for (const l of sementes) {
+    const vinco: Segmento = [soma(reta.p, reta.d, l.trecho[0]), soma(reta.p, reta.d, l.trecho[1])];
+    const volta = inversa(faces[l.i].m);
+    plano.vinco.push(vinco);
+    plano.vincoNaFolha.push([aplicar(volta, vinco[0]), aplicar(volta, vinco[1])]);
+  }
+  return plano;
+}
+
+// Faz a dobra: move as faces e acha a camada em que elas terminam.
+export function dobrar(plano: Plano, escolha: Escolha, movimento: number): Face[] {
+  const { movem, ficam, reta, tipo } = plano;
+  const r = espelho(reta);
+  const novas: Face[] = movem.map((f) => ({
+    ...f,
+    m: compor(r, f.m),
+    inicio: f.inicio ?? { m: f.m, camada: f.camada },
+    movimento,
+  }));
+  const pousos = novas.map(lugar);
+  const embaixo = ficam.filter((f) => pousos.some((p) => sobrepoe(p, lugar(f)))).map((f) => f.camada);
+  // As faces do outro lado do vinco também servem de apoio.
+  const donos = ficam.filter((f) => trechoNaReta(f, reta) && movem.some((g) => mesmaMatriz(f.m, g.m))).map((f) => f.camada);
+
+  // Limites de camada entre os quais a aba vai ficar.
+  let [baixo, alto] = [-Infinity, Infinity];
+  if (escolha.destino) {
+    const pilha = [...new Set(embaixo)].sort((a, b) => b - a);
+    const [i, j] = escolha.destino;
+    if (j > pilha.length) throw new ErroDobra(`"destino" não dá, porque ali só há ${pilha.length} camadas`);
+    [alto, baixo] = [pilha[i - 1], pilha[j - 1]];
+  } else if (tipo === "vale") {
+    baixo = Math.max(...embaixo, ...donos);
+  } else if (escolha.camadas === "todas") {
+    alto = Math.min(...embaixo, ...donos);
+  } else {
+    alto = Math.min(...donos);
+    baixo = Math.max(...embaixo.filter((c) => c < alto));
+  }
+
+  const ordem = [...new Set(novas.map((f) => f.camada))].sort((a, b) => b - a);
+  const passo = baixo === -Infinity || alto === Infinity ? 1 : (alto - baixo) / (ordem.length + 1);
+  const base = baixo === -Infinity ? alto - ordem.length - 1 : baixo;
+  for (const f of novas) f.camada = base + (ordem.indexOf(f.camada) + 1) * passo;
+  return numerar([...ficam, ...novas]);
+}
+
+// Troca as camadas por 0, 1, 2... sem mudar a ordem.
+export function numerar(faces: Face[]): Face[] {
+  const ordem = [...new Set(faces.map((f) => Math.round(f.camada * 1e6) / 1e6))].sort((a, b) => a - b);
+  return faces.map((f) => ({ ...f, camada: ordem.indexOf(Math.round(f.camada * 1e6) / 1e6) }));
+}
+
+// Prega: a parte que cobre fica parada, e o resto recua duas vezes a largura.
+// A reta é a dobra em montanha, e "n" aponta para a parte coberta.
+export function pregar(faces: Face[], montanha: Reta, vale: Reta) {
+  const sentido = distancia(montanha, vale.p) > 0 ? 1 : -1;
+  const a = planejar(faces, montanha, sentido, "montanha", { camadas: "todas" });
+  const dobradas = dobrar(a, { camadas: "todas" }, 0);
+  // Depois da primeira dobra, a do vale fica espelhada do outro lado.
+  const espelhada: Reta = { p: aplicar(espelho(montanha), vale.p), d: vale.d };
+  const movidas = dobradas.filter((f) => f.movimento === 0);
+  const paradas = dobradas.filter((f) => f.movimento === undefined);
+  const b = planejar(movidas, espelhada, distancia(espelhada, montanha.p) > 0 ? -1 : 1, "montanha", { camadas: "todas" });
+  const segundas = dobrar(b, { camadas: "todas" }, 1);
+  // O que cobre continua na frente de tudo.
+  const teto = Math.max(...segundas.map((f) => f.camada)) + 1;
+  return {
+    vincos: [...a.vincoNaFolha, ...b.vincoNaFolha],
+    vinco: a.vinco,
+    faces: numerar([...segundas, ...paradas.map((f) => ({ ...f, camada: f.camada + teto }))]),
+  };
+}
+

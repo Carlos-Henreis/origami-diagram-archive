@@ -26,8 +26,10 @@ Cada modelo pode ter um arquivo de passos em `src/content/animations/<slug>.yaml
 
 ```bash
 npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de cada erro
-npm test            # testes do leitor
+npm test            # testes do leitor e da geometria
 ```
+
+Para ver o resultado, abra `/animation-test`. O motor lê o arquivo (`leitor.ts`), calcula as dobras no servidor (`roteiro.ts`) e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `virar`, `girar` e `ampliar`, e para antes do primeiro passo com outra operação.
 
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
 

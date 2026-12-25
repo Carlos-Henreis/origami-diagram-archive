@@ -96,10 +96,8 @@ test("passos fora de ordem", () => {
   assert.match(erros(`${PAPEL}\npassos:\n  - { n: 2, fazer: [{ virar: horizontal }] }\n  - { n: 1, fazer: [{ virar: horizontal }] }`)[0], /em ordem/);
 });
 
-test("operações de fases futuras só avisam", () => {
-  const { animacao, problemas } = lerAnimacao(arquivo(["inflar: { qualquer: coisa }"]));
-  assert.ok(animacao);
-  assert.deepEqual(problemas.map((p) => p.nivel), ["aviso"]);
+test("operações de fases futuras são aceitas", () => {
+  assert.ok(lerAnimacao(arquivo(["inflar: { qualquer: coisa }"])).animacao);
 });
 
 test("modelo com duas peças", () => {
