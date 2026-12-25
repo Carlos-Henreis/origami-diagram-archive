@@ -35,6 +35,7 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
   const [tocando, setTocando] = useState(false);
   const [estado, setEstado] = useState<"carregando" | "pronta" | "falhou">("carregando");
   const [fim, setFim] = useState(false);
+  const [vista, setVista] = useState(false);
 
   const desenhar = useCallback(() => {
     const c = cena.current;
@@ -44,10 +45,22 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
     if (barra.current) barra.current.value = String((tempo.current / c.total) * 1000);
   }, []);
 
-  // A biblioteca 3D só é baixada quando a animação aparece.
+  // Fora da tela, a animação não carrega e não toca.
   useEffect(() => {
     const alvo = palco.current;
     if (!alvo) return;
+    const observador = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) setVista(true);
+      else setTocando(false);
+    });
+    observador.observe(alvo);
+    return () => observador.disconnect();
+  }, []);
+
+  // A biblioteca 3D só é baixada quando a animação aparece.
+  useEffect(() => {
+    const alvo = palco.current;
+    if (!alvo || !vista) return;
     let vivo = true;
     let observador: ResizeObserver | undefined;
     tempo.current = 0;
@@ -70,7 +83,7 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
       cena.current?.descartar();
       cena.current = null;
     };
-  }, [roteiro, desenhar]);
+  }, [roteiro, desenhar, vista]);
 
   useEffect(() => {
     if (!tocando) return;

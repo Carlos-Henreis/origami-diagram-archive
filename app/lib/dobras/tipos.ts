@@ -1,4 +1,4 @@
-// Formato dos arquivos de passos (src/content/animations/<slug>.yaml).
+// Formato dos arquivos de passos (src/content/animations/<slug>/animation.yaml).
 
 export type Problema = {
   // "erro" barra a publicação; "aviso" só informa.
