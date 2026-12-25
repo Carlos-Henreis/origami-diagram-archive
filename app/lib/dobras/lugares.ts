@@ -43,6 +43,8 @@ export function contorno({ largura, altura, emCima }: Papel): P[] {
 
 export class Lugares {
   nomes = new Map<string, Nomeado>();
+  // A dobra de trás de cada prega.
+  private pregas = new Map<string, Segmento[]>();
   private cantos: Record<string, P>;
   private bordas: Record<string, Segmento>;
 
@@ -62,7 +64,7 @@ export class Lugares {
   }
 
   // Uma linha dobrada pode estar em vários lugares: vale o que está à vista.
-  private linhaAgora(partes: Segmento[], faces: Face[], nome: string): Segmento {
+  private linhaAgora(partes: Segmento[], faces: Face[], nome: string, vale: "vista" | "maior" = "vista"): Segmento {
     const grupos: { trechos: Segmento[]; camada: number }[] = [];
     for (const f of faces) {
       for (const parte of partes) {
@@ -84,7 +86,7 @@ export class Lugares {
     };
     const topo = Math.max(...grupos.map((g) => g.camada));
     return grupos
-      .filter((g) => g.camada === topo)
+      .filter((g) => vale === "maior" || g.camada === topo)
       .map(extremos)
       .sort((a, b) => tamanho(menos(b[1], b[0])) - tamanho(menos(a[1], a[0])))[0];
   }
@@ -161,6 +163,28 @@ export class Lugares {
     const p = cruzamento(retaPor(...sa), retaPor(...sb));
     if (p && dentro(p, sa) && dentro(p, sb)) return p;
     throw new ErroDobra(`"${a}" e "${b}" não se cruzam dentro do papel`);
+  }
+
+  ehPrega(nome: string) {
+    return this.pregas.has(nome);
+  }
+
+  // A beirada da prega. Um canto já achatado sai da linha, então vale a parte maior.
+  beirada(nome: string, faces: Face[]) {
+    return this.linhaAgora(this.pregas.get(nome)!, faces, nome, "maior");
+  }
+
+  // As pontas de uma prega ficam na dobra de trás, e os ombros na da frente.
+  batizarPrega(nome: string, montanha: Segmento[], vale: Segmento[], faces: Face[]) {
+    this.batizar(nome, vale, faces, []);
+    const { pontos } = this.nomes.get(nome)!;
+    this.batizar(nome, montanha, faces, []);
+    const ombros = this.nomes.get(nome)!;
+    ombros.pontos = {
+      ...pontos,
+      ...Object.fromEntries(Object.entries(ombros.pontos).map(([lado, p]) => [`ombro_${lado}`, p])),
+    };
+    this.pregas.set(nome, vale);
   }
 
   // Guarda um vinco com nome, e as pontas dele como quem olha vê agora.

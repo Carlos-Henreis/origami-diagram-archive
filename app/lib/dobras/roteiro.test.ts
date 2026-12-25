@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { descrever } from "./leitor";
-import { aplicar, area, sobrepoe, type P } from "./plano";
+import { avanco, mover } from "./movimento";
+import { aplicar, area, contem, sobrepoe, type P } from "./plano";
 import { montarRoteiro, type Quadro } from "./roteiro";
 
 const QUADRADO = 'papel: { proporcao: "1:1", em_cima: ponta, frente: "#1f7a55", verso: "#ffffff" }';
@@ -25,12 +26,11 @@ const modelo = (slug: string) => montar(readFileSync(`src/content/animations/${s
 function fim(q: Quadro): P[][] {
   return q.faces.map((f) => {
     const p = f.o.map((x) => aplicar(f.m, x));
-    const mov = f.movimento === undefined ? undefined : q.movimentos[f.movimento];
-    if (q.acao === "vincar" || !mov) return p;
-    if (mov.tipo === "recuo") return p.map(([x, y]) => [x - 2 * mov.largura * -mov.n[0], y - 2 * mov.largura * -mov.n[1]]);
-    return p.map(([x, y]) => {
-      const w = (x - mov.a[0]) * mov.n[0] + (y - mov.a[1]) * mov.n[1];
-      return [x - 2 * w * mov.n[0], y - 2 * w * mov.n[1]];
+    if (q.acao === "vincar") return p;
+    return p.map((x) => {
+      const r = mover(q.movimentos, f.movimento, x, 1);
+      assert.ok(Math.abs(r[2]) < 1e-6, `passo ${q.passo}: a dobra não terminou plana`);
+      return [r[0], r[1]];
     });
   });
 }
@@ -52,7 +52,7 @@ for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"])
       assert.ok(Math.abs(soma - total) < 1e-6, `passo ${q.passo}: a área mudou`);
       // Faces sobrepostas precisam estar em camadas diferentes.
       const lugares = fim(q);
-      if (q.acao !== "dobrar") continue;
+      if (q.acao === "vincar") continue;
       lugares.forEach((a, i) =>
         lugares.slice(i + 1).forEach((b, j) => {
           if (sobrepoe(a, b)) assert.notEqual(q.faces[i].camadas[1], q.faces[i + 1 + j].camadas[1]);
@@ -64,9 +64,8 @@ for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"])
 
 test("boneco: as medidas saem das dobras de referência", () => {
   const { quadros, paraEm } = modelo("christmas-origami-snowman");
-  assert.equal(paraEm, 7);
-  const ultimo = quadros.at(-1)!;
-  assert.equal(ultimo.passo, 5);
+  assert.equal(paraEm, undefined);
+  const ultimo = quadros.filter((q) => q.passo === 5).at(-1)!;
   // Fração da meia diagonal da folha. O topo é 0,5 + (√2 - 1)·√2/2.
   const r = Math.SQRT1_2;
   const base = Math.SQRT2 - 1;
@@ -75,6 +74,68 @@ test("boneco: as medidas saem das dobras de referência", () => {
   const abas = ultimo.faces.filter((f) => f.lados[1] === -1);
   const esquerda = abas.find((f) => f.movimento !== undefined)!;
   assert.equal(esquerda.camadas[1], Math.max(...ultimo.faces.map((f) => f.camadas[1])));
+});
+
+test("boneco: durante a dobra as distâncias dentro de cada face não mudam", () => {
+  for (const q of modelo("christmas-origami-snowman").quadros) {
+    for (const p of [0.1, 0.33, 0.5, 0.72, 0.9]) {
+      const t = avanco(q.acao, p);
+      for (const f of q.faces) {
+        const v = f.o.map((x) => mover(q.movimentos, f.movimento, aplicar(f.m, x), t));
+        v.forEach((a, i) => {
+          const b = v[(i + 1) % v.length];
+          const c = f.o[(i + 1) % v.length];
+          const agora = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+          const naFolha = Math.hypot(f.o[i][0] - c[0], f.o[i][1] - c[1]);
+          assert.ok(Math.abs(agora - naFolha) < 1e-3, `passo ${q.passo} (${q.acao}): esticou ${agora - naFolha}`);
+        });
+      }
+    }
+  }
+});
+
+test("boneco: durante a dobra o papel não rasga", () => {
+  for (const q of modelo("christmas-origami-snowman").quadros) {
+    for (const p of [0.2, 0.5, 0.8]) {
+      const t = avanco(q.acao, p);
+      // O mesmo ponto da folha precisa estar no mesmo lugar em todas as faces.
+      for (const f of q.faces) {
+        for (const x of f.o) {
+          const lugares = q.faces
+            .filter((g) => contem(g.o, x))
+            .map((g) => mover(q.movimentos, g.movimento, aplicar(g.m, x), t));
+          for (const l of lugares) {
+            const d = Math.hypot(l[0] - lugares[0][0], l[1] - lugares[0][1], l[2] - lugares[0][2]);
+            assert.ok(d < 2e-3, `passo ${q.passo} (${q.acao}): rasgou ${d}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("boneco: o modelo pronto é simétrico e tem o rosto", () => {
+  const ultimo = modelo("christmas-origami-snowman").quadros.at(-1)!;
+  const [x0, x1] = caixa(fim(ultimo));
+  assert.ok(Math.abs(x0 + x1) < 1e-6);
+  assert.equal(ultimo.desenhos?.length, 7);
+});
+
+test("puxar: a ponta volta para o lugar que tinha na folha aberta", () => {
+  const q = modelo("christmas-origami-snowman").quadros.find((x) => x.acao === "puxar")!;
+  quase(caixa(fim(q)).slice(2), [-Math.SQRT1_2, (0.5 + (Math.SQRT2 - 1) * Math.SQRT1_2) * Math.SQRT1_2]);
+});
+
+test("achatar: avisa quando o tamanho não fecha", () => {
+  const texto = readFileSync("src/content/animations/christmas-origami-snowman.yaml", "utf8");
+  assert.match(erro(texto.replace("[5.5%, 12%]", "[12%, 5.5%]")), /não achata com esse "tamanho"/);
+});
+
+test("repetir: precisa de um canto", () => {
+  assert.match(
+    erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: centro }", "repetir: { passos: [1], em: [canto.base] }")),
+    /"repetir" só funciona em passos com "canto"/
+  );
 });
 
 test("gato: os vincos parciais param no lugar certo", () => {

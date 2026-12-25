@@ -275,7 +275,7 @@ class Leitor {
       return { operacao, campos, linha: this.linhaDe(aqui) };
     }
     if (operacao === "desenhar") {
-      if (typeof campos !== "string") this.erro(aqui, '"desenhar" deve ter o nome do desenho');
+      this.lista(campos, aqui, (forma, c) => this.lerForma(forma, c));
       return { operacao, campos, linha: this.linhaDe(aqui) };
     }
 
@@ -409,6 +409,30 @@ class Leitor {
       });
     });
     this.exigir(campos, "em", caminho, (v, c) => this.lista(v, c));
+  }
+
+  private lerForma(forma: unknown, caminho: Caminho) {
+    const FORMAS: Record<string, string[]> = { circulo: ["raio"], poligono: [], curva: ["espessura"] };
+    const tipo = ehMapa(forma) ? Object.keys(FORMAS).find((t) => forma[t] !== undefined) : undefined;
+    if (!ehMapa(forma) || !tipo) {
+      this.erro(caminho, "cada desenho deve ser um circulo, um poligono ou uma curva");
+      return;
+    }
+    this.campos(forma, [tipo, "cor", ...FORMAS[tipo]], caminho);
+    this.cor(forma, "cor", caminho);
+    for (const campo of FORMAS[tipo]) this.exigir(forma, campo, caminho, (v, c) => this.porcentagem(v, c));
+    const onde = [...caminho, tipo];
+    const ponto = (v: unknown, c: Caminho) => {
+      if (!Array.isArray(v) || v.length !== 2 || v.some((n) => lerPorcentagem(n) === null)) {
+        this.erro(c, "o ponto deve ser [da esquerda, de cima], em porcentagem, como [40%, 10%]");
+      }
+    };
+    const valor = forma[tipo];
+    if (tipo === "circulo") return ponto(valor, onde);
+    if (!Array.isArray(valor) || (tipo === "curva" ? valor.length !== 3 : valor.length < 3)) {
+      return this.erro(onde, tipo === "curva" ? "a curva precisa de três pontos" : "o poligono precisa de três pontos ou mais");
+    }
+    valor.forEach((v, i) => ponto(v, [...onde, i]));
   }
 
   // ---------- referências ----------
