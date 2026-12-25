@@ -1,0 +1,74 @@
+# Gato sentado, em papel 1:2. "n" é o número do passo no PDF.
+papel: { proporcao: "1:2", em_cima: lado, frente: "#ffffff", verso: "#e79ab0" }
+cena: { fundo: "#2b2540" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.topo, ate: borda.direita, nome: d1 }
+      - vincar: { levar: borda.topo, ate: borda.esquerda, nome: d2 }
+      - virar: horizontal
+  - n: 2
+    fazer:
+      - vincar: { linha: { paralela: borda.topo, por: d1 x d2 }, nome: h1 }
+      - virar: horizontal
+  - n: 3
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: borda.direita, nome: eixo }
+  - n: 4
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: eixo, trecho: [d1, borda.base], nome: q_esq, espelhar: sim }
+  - n: 5
+    fazer:
+      - vincar: { levar: d1 x borda.esquerda, ate: d1 x d2, trecho: [borda.esquerda, q_esq], nome: c_esq, espelhar: sim }
+  - n: 6
+    fazer:
+      - vincar: { linha: { paralela: h1, por: d1 x q_esq }, trecho: [q_esq, q_dir], nome: h2 }
+  - n: 7
+    fazer:
+      - colapsar:
+          vales:
+            - { linha: d1, trecho: [canto.sup_dir, d1 x q_esq] }
+            - { linha: d2, trecho: [canto.sup_esq, d2 x q_dir] }
+            - c_esq
+            - c_dir
+            - q_esq
+            - q_dir
+          montanhas: [h1, h2]
+  - n: 8
+    fazer:
+      - dobrar: { levar: c_esq, ate: eixo, camadas: 4, espelhar: sim }
+  - n: 10
+    fazer:
+      - dobrar: { levar: borda.topo, ate: eixo, mover: canto.sup_esq, camadas: todas, nome: orelha_esq, espelhar: sim }
+  - n: 11
+    fazer:
+      - dobrar: { linha: { por: [orelha_esq.esq, { em: eixo, a: 12% }] }, mover: orelha_esq.ponta, aba: orelha_esq, espelhar: sim }
+  - n: 13
+    fazer:
+      - vincar: { levar: { em: borda.base, a: 50% }, ate: d1 x q_esq, camadas: todas, nome: m }
+  - n: 14
+    fazer:
+      - vincar: { linha: { em: m, a: 50%, angulo: 135 }, camadas: todas, nome: r_esq, espelhar: sim }
+  # O 15 mostra os vincos e o 16 fecha. O rabo dobra ao meio e deita para a direita.
+  - n: 16
+    fazer:
+      - colapsar:
+          vales:
+            - { linha: r_esq, trecho: [r_esq.cima, m x eixo] }
+            - { linha: r_dir, trecho: [r_dir.cima, m x eixo] }
+            - { linha: eixo, trecho: [m x eixo, borda.base] }
+          montanhas:
+            - { linha: m, trecho: [m x eixo, m.dir] }
+  - n: 18
+    fazer:
+      - dobrar: { levar: m x eixo, ate: m.esq, camadas: todas }
+  - n: 19
+    fazer:
+      - dobrar: { linha: { por: r_dir.cima, angulo: 39 }, mover: canto.inf_esq, camadas: todas }
+  - n: 21
+    fazer:
+      - virar: horizontal
+  - n: 23
+    fazer:
+      - dobrar: { canto: h1.esq, tamanho: 11%, tipo: montanha, camadas: todas }
+      - dobrar: { canto: d1 x d2, tamanho: 17%, tipo: montanha, camadas: 4 }

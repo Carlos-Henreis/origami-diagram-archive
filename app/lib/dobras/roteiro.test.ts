@@ -1,0 +1,289 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { descrever } from "./leitor";
+import { avanco, mover } from "./movimento";
+import { aplicar, area, contem, sobrepoe, type P } from "./plano";
+import { montarRoteiro, type Quadro } from "./roteiro";
+
+const QUADRADO = 'papel: { proporcao: "1:1", em_cima: ponta, frente: "#1f7a55", verso: "#ffffff" }';
+const RETANGULO = 'papel: { proporcao: "1:2", em_cima: lado, frente: "#1f7a55", verso: "#ffffff" }';
+
+const arquivo = (papel: string, ...ops: string[]) =>
+  [papel, "passos:", ...ops.flatMap((o, i) => [`  - n: ${i + 1}`, "    fazer:", `      - ${o}`])].join("\n");
+
+function montar(texto: string) {
+  const { roteiro, problemas } = montarRoteiro(texto);
+  assert.deepEqual(problemas.filter((p) => p.nivel === "erro").map(descrever), []);
+  return roteiro!;
+}
+const erro = (texto: string) =>
+  montarRoteiro(texto).problemas.filter((p) => p.nivel === "erro").map(descrever)[0];
+
+const modelo = (slug: string) => montar(readFileSync(`src/content/animations/${slug}/animation.yaml`, "utf8"));
+
+// Lugar de cada face no fim do quadro, refazendo o movimento que a tela faz.
+function fim(q: Quadro): P[][] {
+  return q.faces.map((f) => {
+    const p = f.o.map((x) => aplicar(f.m, x));
+    if (q.acao === "vincar") return p;
+    return p.map((x) => {
+      const r = mover(q.movimentos, f.movimento, x, 1);
+      assert.ok(Math.abs(r[2]) < 1e-6, `passo ${q.passo}: a dobra não terminou plana`);
+      return [r[0], r[1]];
+    });
+  });
+}
+
+const caixa = (faces: P[][]) => {
+  const p = faces.flat();
+  const [x, y] = [p.map((v) => v[0]), p.map((v) => v[1])];
+  return [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+};
+const quase = (a: number[], b: number[]) =>
+  a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-4, `${a} deveria ser ${b}`));
+
+for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"]) {
+  test(`${slug}: o papel não estica, não rasga e não se atravessa`, () => {
+    const { papel, quadros } = modelo(slug);
+    const total = papel.emCima === "ponta" ? 1 : papel.largura * papel.altura;
+    for (const q of quadros) {
+      const soma = q.faces.reduce((s, f) => s + area(f.o), 0);
+      assert.ok(Math.abs(soma - total) < 1e-6, `passo ${q.passo}: a área mudou`);
+      // Faces sobrepostas precisam estar em camadas diferentes.
+      const lugares = fim(q);
+      if (q.acao === "vincar") continue;
+      lugares.forEach((a, i) =>
+        lugares.slice(i + 1).forEach((b, j) => {
+          if (sobrepoe(a, b)) assert.notEqual(q.faces[i].camadas[1], q.faces[i + 1 + j].camadas[1]);
+        })
+      );
+    }
+  });
+}
+
+test("boneco: as medidas saem das dobras de referência", () => {
+  const { quadros, paraEm } = modelo("christmas-origami-snowman");
+  assert.equal(paraEm, undefined);
+  const ultimo = quadros.filter((q) => q.passo === 5).at(-1)!;
+  // Fração da meia diagonal da folha. O topo é 0,5 + (√2 - 1)·√2/2.
+  const r = Math.SQRT1_2;
+  const base = Math.SQRT2 - 1;
+  quase(caixa(fim(ultimo)), [-base * r, base * r, -(2 - Math.SQRT2) * r, (0.5 + base * r) * r]);
+  // No passo 6 do PDF, o lado esquerdo fica por cima do direito.
+  const abas = ultimo.faces.filter((f) => f.lados[1] === -1);
+  const esquerda = abas.find((f) => f.movimento !== undefined)!;
+  assert.equal(esquerda.camadas[1], Math.max(...ultimo.faces.map((f) => f.camadas[1])));
+});
+
+for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"]) {
+test(`${slug}: durante a dobra as distâncias dentro de cada face não mudam`, () => {
+  for (const q of modelo(slug).quadros) {
+    for (const p of [0.1, 0.33, 0.5, 0.72, 0.9]) {
+      const t = avanco(q.acao, p);
+      for (const f of q.faces) {
+        const v = f.o.map((x) => mover(q.movimentos, f.movimento, aplicar(f.m, x), t));
+        v.forEach((a, i) => {
+          const b = v[(i + 1) % v.length];
+          const c = f.o[(i + 1) % v.length];
+          const agora = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+          const naFolha = Math.hypot(f.o[i][0] - c[0], f.o[i][1] - c[1]);
+          assert.ok(Math.abs(agora - naFolha) < 1e-3, `passo ${q.passo} (${q.acao}): esticou ${agora - naFolha}`);
+        });
+      }
+    }
+  }
+});
+
+test(`${slug}: durante a dobra o papel não rasga`, () => {
+  for (const q of modelo(slug).quadros) {
+    for (const p of [0.2, 0.5, 0.8]) {
+      const t = avanco(q.acao, p);
+      // O mesmo ponto da folha precisa estar no mesmo lugar em todas as faces.
+      for (const f of q.faces) {
+        for (const x of f.o) {
+          const lugares = q.faces
+            .filter((g) => contem(g.o, x))
+            .map((g) => mover(q.movimentos, g.movimento, aplicar(g.m, x), t));
+          for (const l of lugares) {
+            const d = Math.hypot(l[0] - lugares[0][0], l[1] - lugares[0][1], l[2] - lugares[0][2]);
+            assert.ok(d < 2e-3, `passo ${q.passo} (${q.acao}): rasgou ${d}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+}
+
+test("gato: os dois colapsos têm movimento exato e terminam onde o PDF mostra", () => {
+  const colapsos = modelo("sitting-cat-origami-diagram").quadros.filter((q) => q.acao === "colapsar");
+  assert.equal(colapsos.length, 2);
+  assert.ok(colapsos.every((q) => !q.aproximado));
+  // Passo 8: a aba de cima tem a largura da folha, e o corpo tem a metade.
+  quase(caixa(fim(colapsos[0])), [-0.5, 0.5, -1, 0.5]);
+  // Passo 17: o rabo deita para a direita, com metade da largura do corpo.
+  const m = -(1 - (Math.SQRT2 - 1) * Math.SQRT1_2 / 2) / 2;
+  assert.ok(Math.abs(caixa(fim(colapsos[1]))[2] - m) < 1e-3);
+  assert.ok(caixa(fim(colapsos[1]))[1] > 0.5);
+});
+
+test("gato: a última dobra, no queixo, ganha contorno", () => {
+  const ultimo = modelo("sitting-cat-origami-diagram").quadros.at(-1)!;
+  const [a, b] = ultimo.linhas[0];
+  const noVinco = ultimo.contornos.map((lista) =>
+    lista.filter(([i, p, q]) => {
+      const [u, v] = [p, q].map((x) => mover(ultimo.movimentos, ultimo.faces[i].movimento, aplicar(ultimo.faces[i].m, x), 1));
+      return [u, v].every((x) => Math.abs(x[1] - a[1]) < 1e-6 && Math.abs(x[0]) <= Math.max(Math.abs(a[0]), Math.abs(b[0])) + 1e-6);
+    }).length
+  );
+  assert.equal(noVinco[0], 0);
+  assert.ok(noVinco[1] > 0);
+});
+
+test("gato: a ponta da cabeça dobra para trás e as orelhas continuam em pé", () => {
+  const quadros = modelo("sitting-cat-origami-diagram").quadros;
+  const topo = (q: (typeof quadros)[number]) => caixa(fim(q))[3];
+  const antes = topo(quadros.filter((q) => q.passo === 19).at(-1)!);
+  assert.ok(antes > 0.55);
+  assert.ok(Math.abs(topo(quadros.at(-1)!) - antes) < 1e-6);
+});
+
+test("colapsar: avisa quando os vincos não fecham planos", () => {
+  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram/animation.yaml", "utf8");
+  assert.match(erro(texto.replace("montanhas: [h1, h2]", "montanhas: [h1]")), /passo 7, .*(não fecham planos|não separam)/);
+});
+
+test("colapsar: avisa quando vales e montanhas se atravessam", () => {
+  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram/animation.yaml", "utf8");
+  const trocado = texto.replace("            - c_esq\n", "").replace("montanhas: [h1, h2]", "montanhas: [h1, h2, c_esq]");
+  assert.match(erro(trocado), /passaria por dentro dele mesmo/);
+});
+
+test("boneco: o modelo pronto é simétrico e tem o rosto", () => {
+  const ultimo = modelo("christmas-origami-snowman").quadros.at(-1)!;
+  const [x0, x1] = caixa(fim(ultimo));
+  assert.ok(Math.abs(x0 + x1) < 1e-6);
+  assert.equal(ultimo.desenhos?.length, 7);
+});
+
+test("puxar: a ponta volta para o lugar que tinha na folha aberta", () => {
+  const q = modelo("christmas-origami-snowman").quadros.find((x) => x.acao === "puxar")!;
+  quase(caixa(fim(q)).slice(2), [-Math.SQRT1_2, (0.5 + (Math.SQRT2 - 1) * Math.SQRT1_2) * Math.SQRT1_2]);
+});
+
+test("achatar: avisa quando o tamanho não fecha", () => {
+  const texto = readFileSync("src/content/animations/christmas-origami-snowman/animation.yaml", "utf8");
+  assert.match(erro(texto.replace("[5.5%, 12%]", "[20%, 5.5%]")), /não achata com esse "tamanho"/);
+});
+
+test("canto: avisa quando outra parte do papel invade a quina, e um canto menor resolve", () => {
+  const texto = readFileSync("src/content/animations/christmas-origami-snowman/animation.yaml", "utf8").replace("[5.5%, 12%]", "[5%, 12%]");
+  assert.match(erro(texto), /passo 13, .*Diminua o "tamanho"/);
+  assert.deepEqual(montarRoteiro(texto.replace("[4.5%, 8.5%]", "[4%, 8%]")).problemas, []);
+});
+
+test("repetir: precisa de um canto", () => {
+  assert.match(
+    erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: centro }", "repetir: { passos: [1], em: [canto.base] }")),
+    /"repetir" só funciona em passos com "canto"/
+  );
+});
+
+test("gato: os vincos parciais param no lugar certo", () => {
+  const { quadros, paraEm } = modelo("sitting-cat-origami-diagram");
+  assert.equal(paraEm, undefined);
+  assert.equal(quadros.at(-1)!.passo, 23);
+  const linhas = (passo: number) => quadros.filter((q) => q.passo === passo && q.acao === "vincar").flatMap((q) => q.linhas);
+  const ordenar = (s: P[]) => [...s].sort((a, b) => b[1] - a[1]).flat();
+  // Passo 4: dos vincos diagonais até a base, nos dois lados.
+  quase(ordenar(linhas(4)[0]), [-0.25, 0.25, -0.25, -1]);
+  quase(ordenar(linhas(4)[1]), [0.25, 0.25, 0.25, -1]);
+  // Passo 5: da borda até o vinco do passo 4.
+  quase(ordenar(linhas(5)[0]), [-0.5, 0.5, -0.25, 0.25]);
+  quase(ordenar(linhas(5)[1]), [0.5, 0.5, 0.25, 0.25]);
+  // Passo 6: só entre os dois vincos do passo 4.
+  quase([...linhas(6)[0]].sort((a, b) => a[0] - b[0]).flat(), [-0.25, 0.25, 0.25, 0.25]);
+});
+
+test("prega: a beirada encosta na linha pedida", () => {
+  const q = montar(arquivo(RETANGULO,
+    "vincar: { levar: borda.topo, ate: borda.base, nome: meio }",
+    "prega: { encostar_em: meio, tamanho: 10%, por_cima: baixo, camadas: todas }"
+  )).quadros[1];
+  // Perde duas vezes a largura, e a parte de baixo não sai do lugar.
+  quase(caixa(fim(q)), [-0.5, 0.5, -1, 0.8]);
+  const camada = (movimento?: number) => q.faces.find((f) => f.movimento === movimento)!.camadas[1];
+  assert.ok(camada(undefined) > camada(0) && camada(0) > camada(1));
+});
+
+test("exemplo das pregas roda inteiro", () => {
+  const { quadros } = montar(readFileSync("app/lib/dobras/exemplos/pregas.yaml", "utf8"));
+  assert.equal(quadros.at(-1)!.acao, "girar");
+});
+
+test("vale vem para a frente e montanha vai para trás", () => {
+  const camada = (tipo: string) => {
+    const q = montar(arquivo(QUADRADO, `dobrar: { levar: canto.topo, ate: centro, tipo: ${tipo} }`)).quadros[0];
+    return q.faces.find((f) => f.movimento === 0)!.camadas[1];
+  };
+  assert.equal(camada("vale"), 1);
+  assert.equal(camada("montanha"), 0);
+});
+
+test("virar: o que estava à direita vai para a esquerda", () => {
+  const q = montar(arquivo(QUADRADO, "virar: horizontal", "dobrar: { levar: canto.direita, ate: centro }")).quadros[1];
+  quase(caixa(fim(q)), [-Math.SQRT1_2 / 2, Math.SQRT1_2, -Math.SQRT1_2, Math.SQRT1_2]);
+});
+
+const DUPLO = "dobrar: { levar: canto.topo, ate: canto.base, nome: metade }";
+
+test("mais de uma camada: pede para dizer quantas", () => {
+  assert.equal(
+    erro(arquivo(QUADRADO, DUPLO, "dobrar: { levar: canto.direita, ate: canto.esquerda }")),
+    'passo 2, linha 8: a dobra pega 2 camadas. Diga quantas dobrar, em "camadas"'
+  );
+});
+
+test("camadas: 1 dobra só a da frente", () => {
+  const q = montar(arquivo(QUADRADO, DUPLO, "dobrar: { levar: canto.topo, ate: { em: metade, a: 50% }, camadas: 1 }")).quadros[1];
+  assert.equal(q.faces.filter((f) => f.movimento !== undefined).length, 1);
+  quase(caixa(fim(q)), [-Math.SQRT1_2, Math.SQRT1_2, -Math.SQRT1_2, 0]);
+});
+
+test("dobra impossível: a camada está presa na de baixo", () => {
+  assert.match(
+    erro(arquivo(QUADRADO, DUPLO, "dobrar: { levar: canto.direita, ate: canto.esquerda, camadas: 1 }")),
+    /passo 2, .*dobra impossível: a camada 1 está presa à camada 2/
+  );
+});
+
+test("camadas demais", () => {
+  assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: centro, camadas: 2 }")), /aqui só há 1/);
+});
+
+test("linhas que não se cruzam dentro do papel", () => {
+  assert.match(
+    erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: centro, nome: v }", "vincar: { linha: { paralela: v, por: v x borda.inf_dir } }")),
+    /não se cruzam dentro do papel/
+  );
+});
+
+test("duas dobras possíveis: pede para dizer qual parte se move", () => {
+  const passos = (mover: string) => arquivo(QUADRADO,
+    "vincar: { levar: canto.direita, ate: canto.esquerda, nome: a }",
+    "vincar: { levar: canto.topo, ate: canto.base, nome: b }",
+    `vincar: { levar: a, ate: b${mover} }`
+  );
+  assert.match(erro(passos("")), /mais de uma dobra possível/);
+});
+
+test("espelhar dobra os dois lados ao mesmo tempo quando eles não se tocam", () => {
+  const quadros = (tamanho: string) =>
+    montar(arquivo(RETANGULO, `dobrar: { canto: canto.sup_esq, tamanho: ${tamanho}, camadas: todas, espelhar: sim }`)).quadros;
+  assert.equal(quadros("20%").length, 1);
+  assert.equal(quadros("20%")[0].movimentos.length, 2);
+  // Com abas grandes, uma passaria pela outra: são duas dobras seguidas.
+  assert.equal(quadros("[60%, 60%]").length, 2);
+});

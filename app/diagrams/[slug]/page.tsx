@@ -6,6 +6,8 @@ import keystaticConfig from "../../../keystatic.config";
 import { Metadata } from "next";
 import Accordion from "../../components/Accordion";
 import ViewTracker from "../../components/ViewTracker";
+import Animacao from "../../components/Animacao/Animacao";
+import { animacaoDoModelo } from "../../lib/dobras/arquivos";
 import Link from 'next/link';
 // Se estiver usando lucide-react (comum em projetos shadcn/tailwind)
 import { ArrowLeft, BookOpen } from "lucide-react";
@@ -77,6 +79,7 @@ export default async function DiagramPage({
 
   const { node } = await diagram.description();
   const content = Markdoc.transform(node);
+  const animacao = animacaoDoModelo(slug, diagram.animation);
 
   return (
     <div className="relative isolate min-h-screen text-zinc-200">
@@ -137,6 +140,14 @@ export default async function DiagramPage({
           </Link>
         </div>
       </div>
+      {/* 3D animation */}
+      {animacao && (
+        <div className="my-10">
+          <h2 className="mb-4 text-2xl font-semibold tracking-tight">Watch it fold in 3D</h2>
+          <Animacao roteiro={animacao} />
+          <p className="mt-3 text-sm text-zinc-400">Drag the paper to look at it from another angle.</p>
+        </div>
+      )}
       {/* Description */}
       {content && (
         <article className="prose prose-invert max-w-none">

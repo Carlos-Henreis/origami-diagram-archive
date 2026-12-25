@@ -1,0 +1,691 @@
+import { assentarCamadas } from "./assentar";
+import { colapsar, type Vinco } from "./colapsar";
+import { achatar, puxar } from "./compostas";
+import { lerAnimacao } from "./leitor";
+import { Lugares, contorno, type Lugar } from "./lugares";
+import { ErroDobra, dobrar, fronteira, lugar, numerar, planejar, pregar, type Escolha, type Face, type Plano } from "./papel";
+import {
+  EPS,
+  IDENTIDADE,
+  aoLongo,
+  aplicar,
+  area,
+  compor,
+  cruzamento,
+  distancia,
+  espelho,
+  juntar,
+  lado,
+  meio,
+  menos,
+  mesmaMatriz,
+  normal,
+  perto,
+  recortar,
+  retaPor,
+  sobrepoe,
+  soma,
+  tamanho,
+  unitario,
+  type Matriz,
+  type P,
+  type Reta,
+  type Segmento,
+} from "./plano";
+import type { Acao, Papel, Problema } from "./tipos";
+
+// O roteiro é tudo de que a tela precisa. Ela só desenha: nenhuma conta de
+// dobra acontece no navegador.
+
+export type FaceRoteiro = {
+  o: P[];
+  m: Matriz;
+  // Camada e lado (1 frente, -1 verso), antes e depois.
+  camadas: [number, number];
+  lados: [number, number];
+  movimento?: number;
+};
+
+export type Movimento =
+  // Gira em volta da reta. "n" aponta para a parte que se move. A curva diz
+  // quanto girou em cada momento, em pares [tempo, parte de meia volta].
+  | { tipo: "dobra"; a: P; n: P; z: 1 | -1; curva?: P[] }
+  // Papel esticado entre dois movimentos: "u" segue o primeiro e "k" o segundo.
+  | { tipo: "entre"; b: P; u: P; k: P; movimentos: [number, number] }
+  // Um lugar no espaço para cada momento: três linhas de [x, y, z, deslocamento].
+  | { tipo: "chaves"; chaves: number[][] }
+  // Parte de trás de uma prega: recua sem girar.
+  | { tipo: "recuo"; n: P; largura: number };
+
+export type Quadro = {
+  passo: number;
+  texto?: string;
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "desenhar";
+  tipo?: Plano["tipo"];
+  eixo?: "horizontal" | "vertical";
+  angulo?: number;
+  foco?: P;
+  noOlho: boolean;
+  // O papel estica um pouco no caminho, mas termina no lugar certo.
+  aproximado?: boolean;
+  faces: FaceRoteiro[];
+  movimentos: Movimento[];
+  // Bordas e vincos já feitos, por face, na folha aberta.
+  bordas: [number, P, P][];
+  vincos: [number, P, P][];
+  // Beiradas em que o papel está dobrado, no começo e no fim do movimento.
+  contornos: [[number, P, P][], [number, P, P][]];
+  // A linha que está sendo dobrada, no lugar em que está.
+  linhas: Segmento[];
+  // Passo repetido: a tela pode ir mais rápido.
+  repetido?: boolean;
+  desenhos?: Desenho[];
+};
+
+// Formas desenhadas em cima do modelo pronto.
+export type Desenho = { cor: string } & (
+  | { tipo: "circulo"; centro: P; raio: number }
+  | { tipo: "poligono"; pontos: P[] }
+  | { tipo: "curva"; pontos: [P, P, P]; espessura: number }
+);
+
+export type Roteiro = {
+  papel: Papel;
+  fundo?: string;
+  quadros: Quadro[];
+  // Primeiro passo que o motor ainda não sabe animar.
+  paraEm?: number;
+};
+
+type Mapa = Record<string, unknown>;
+
+const ANIMADAS = new Set([
+  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "repetir", "desenhar",
+]);
+
+const trocarLado = (nome: string) => nome.replace(/_(esq|dir)$/, (_, l) => (l === "esq" ? "_dir" : "_esq"));
+
+const assentar = ({ o, m, camada, abas, pregas }: Face): Face => ({ o, m, camada, abas, pregas });
+const VIRAR: Record<string, Matriz> = {
+  horizontal: [-1, 0, 0, 1, 0, 0],
+  vertical: [1, 0, 0, -1, 0, 0],
+};
+const ESPELHO = VIRAR.horizontal;
+
+type Dobra = { reta: Reta; sentido: 1 | -1; entre?: P; quina?: Escolha["quina"] };
+
+class Montador {
+  quadros: Quadro[] = [];
+  private faces: Face[];
+  private bordas: Segmento[];
+  private vincos: Segmento[] = [];
+  private lugares: Lugares;
+  private passo = 0;
+  private texto?: string;
+  private repetindo = false;
+  private feitos = new Map<number, Acao[]>();
+
+  constructor(papel: Papel) {
+    const c = contorno(papel);
+    this.faces = [{ o: c, m: IDENTIDADE, camada: 0, abas: [] }];
+    this.bordas = c.map((p, i): Segmento => [p, c[(i + 1) % c.length]]);
+    this.lugares = new Lugares(papel);
+  }
+
+  rodar(passo: number, texto: string | undefined, acao: Acao) {
+    this.passo = passo;
+    this.texto = texto;
+    if (this.quadros.at(-1)?.desenhos && acao.operacao !== "desenhar") {
+      throw new ErroDobra('depois de "desenhar" não dá para dobrar mais nada');
+    }
+    this.feitos.set(passo, [...(this.feitos.get(passo) ?? []), acao]);
+    this.fazer(acao);
+  }
+
+  private fazer({ operacao, campos }: Acao) {
+    const mapa = (typeof campos === "object" && campos !== null ? campos : {}) as Mapa;
+    if (operacao === "vincar" || operacao === "dobrar") this.dobra(operacao, mapa);
+    if (operacao === "prega") this.prega(mapa);
+    if (operacao === "virar") this.virar(campos === "vertical" ? "vertical" : "horizontal");
+    if (operacao === "girar") this.girar(Number(mapa.angulo));
+    if (operacao === "puxar") this.puxar(mapa);
+    if (operacao === "achatar") this.achatar(mapa);
+    if (operacao === "colapsar") this.colapsar(mapa);
+    if (operacao === "repetir") this.repetir(mapa);
+    if (operacao === "desenhar") this.desenhar(campos as Mapa[]);
+    if (operacao === "ampliar") {
+      const l = this.lugares.achar(campos, this.faces);
+      this.quadro("ampliar", this.faces, { foco: "ponto" in l ? l.ponto : meio(...l.linha) });
+    }
+  }
+
+  // Registra um quadro. Cada face sabe onde estava e onde termina.
+  private quadro(acao: Quadro["acao"], faces: Face[], extra: Partial<Quadro> = {}) {
+    const desenhar = (segmentos: Segmento[]) =>
+      faces.flatMap((f, i) =>
+        segmentos.flatMap((s): [number, P, P][] => {
+          const r = recortar(f.o, s);
+          return r ? [[i, r[0], r[1]]] : [];
+        })
+      );
+    const contornos: Quadro["contornos"] = [[], []];
+    faces.forEach((a, i) => {
+      for (let j = i + 1; j < faces.length; j++) {
+        const b = faces[j];
+        const dobradas = [!mesmaMatriz(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), !mesmaMatriz(a.m, b.m)];
+        const s = dobradas.includes(true) && fronteira(a, b);
+        if (s) dobradas.forEach((d, k) => d && contornos[k].push([i, ...s], [j, ...s]));
+      }
+    });
+    this.quadros.push({
+      passo: this.passo,
+      texto: this.texto,
+      acao,
+      noOlho: false,
+      movimentos: [],
+      linhas: [],
+      repetido: this.repetindo || undefined,
+      ...extra,
+      faces: faces.map((f) => {
+        const inicio = f.inicio ?? { m: f.m, camada: f.camada };
+        return {
+          o: f.o,
+          m: inicio.m,
+          camadas: [inicio.camada, f.camada],
+          lados: [lado(inicio.m), lado(f.m)],
+          movimento: f.movimento,
+        };
+      }),
+      bordas: desenhar(this.bordas),
+      vincos: desenhar(this.vincos),
+      contornos,
+    });
+  }
+
+  private parar(faces: Face[]) {
+    this.faces = faces.map(assentar);
+  }
+
+  // ---------- onde dobrar ----------
+
+  // A parte que se move leva "levar" até "ate"?
+  private leva(de: Segmento, para: Segmento, { reta, sentido }: Dobra) {
+    const m = espelho(reta);
+    const alvo = retaPor(...para);
+    const [t0, t1] = de.map((p) => distancia(reta, p) * sentido);
+    if (t0 < EPS && t1 < EPS) return false;
+    // Corta o pedaço de "levar" que está do lado que se move.
+    const corte = (p: P, a: number, q: P, b: number) => (a < 0 ? soma(p, menos(q, p), a / (a - b)) : p);
+    const [a, b] = [corte(de[0], t0, de[1], t1), corte(de[1], t1, de[0], t0)].map((p) => aplicar(m, p));
+    if (Math.abs(distancia(alvo, a)) > EPS * 100 || Math.abs(distancia(alvo, b)) > EPS * 100) return false;
+    const [s0, s1] = [aoLongo(alvo, a), aoLongo(alvo, b)].sort((x, y) => x - y);
+    return Math.min(s1, tamanho(menos(para[1], para[0]))) - Math.max(s0, 0) > EPS * 100;
+  }
+
+  private levar(de: Lugar, para: Lugar, mover: P | null): Dobra {
+    if ("ponto" in de && "ponto" in para) {
+      if (perto(de.ponto, para.ponto)) throw new ErroDobra('"levar" e "ate" estão no mesmo lugar');
+      const d = unitario(menos(para.ponto, de.ponto));
+      return this.orientar({ p: meio(de.ponto, para.ponto), d: normal(d) }, mover ?? de.ponto);
+    }
+    if (!("linha" in de) || !("linha" in para)) {
+      throw new ErroDobra('leve ponto até ponto, ou linha até linha');
+    }
+    const [a, b] = [retaPor(...de.linha), retaPor(...para.linha)];
+    const p = cruzamento(a, b);
+    let retas: Reta[];
+    if (p) retas = [soma(a.d, b.d), menos(a.d, b.d)].map((d) => ({ p, d: unitario(d) }));
+    else {
+      const folga = distancia(a, b.p);
+      if (Math.abs(folga) < EPS * 10) throw new ErroDobra('"levar" e "ate" já estão na mesma linha');
+      retas = [{ p: soma(a.p, normal(a.d), folga / 2), d: a.d }];
+    }
+    const opcoes = retas.flatMap((reta) =>
+      ([1, -1] as const)
+        .map((sentido): Dobra => ({ reta, sentido }))
+        .filter((d) => this.passa(d.reta) && this.leva(de.linha, para.linha, d))
+        .filter((d) => !mover || distancia(d.reta, mover) * d.sentido > EPS * 10)
+    );
+    if (!opcoes.length) throw new ErroDobra('não há dobra que leve "levar" até "ate" dentro do papel');
+    if (opcoes.length > 1) {
+      throw new ErroDobra('há mais de uma dobra possível. Diga qual parte se move, em "mover"');
+    }
+    return opcoes[0];
+  }
+
+  private passa(reta: Reta) {
+    return this.faces.some((f) => {
+      const d = lugar(f).map((p) => distancia(reta, p));
+      return Math.max(...d) > EPS * 10 && Math.min(...d) < -EPS * 10;
+    });
+  }
+
+  private orientar(reta: Reta, mover: P | null): Dobra {
+    if (mover) {
+      const d = distancia(reta, mover);
+      if (Math.abs(d) < EPS * 10) throw new ErroDobra('"mover" está em cima da linha da dobra');
+      return { reta, sentido: d > 0 ? 1 : -1 };
+    }
+    // Sem "mover", quem se move é a parte menor.
+    let saldo = 0;
+    for (const f of this.faces) {
+      const p = lugar(f);
+      const d = p.map((q) => distancia(reta, q));
+      const c = d.reduce((s, x) => s + x, 0) / d.length;
+      saldo += Math.abs(area(p)) * c;
+    }
+    return { reta, sentido: saldo > EPS ? -1 : 1 };
+  }
+
+  private linhaDescrita(valor: unknown): Reta {
+    if (typeof valor !== "object" || valor === null) return retaPor(...this.lugares.linha(valor, this.faces));
+    const m = valor as Mapa;
+    if (m.paralela !== undefined) {
+      const { d } = retaPor(...this.lugares.linha(m.paralela, this.faces));
+      return { p: this.lugares.ponto(m.por, this.faces), d };
+    }
+    if (m.angulo !== undefined && m.em === undefined) {
+      const t = (Number(m.angulo) * Math.PI) / 180;
+      return { p: this.lugares.ponto(m.por, this.faces), d: [Math.cos(t), Math.sin(t)] };
+    }
+    if (m.em !== undefined) {
+      const linha = this.lugares.linha(m.em, this.faces);
+      const t = (Number(m.angulo) * Math.PI) / 180;
+      return { p: this.lugares.pontoEm(linha, m.a), d: [Math.cos(t), Math.sin(t)] };
+    }
+    const [a, b] = (m.por as unknown[]).map((p) => this.lugares.ponto(p, this.faces));
+    if (perto(a, b)) throw new ErroDobra("os dois pontos da linha estão no mesmo lugar");
+    return retaPor(a, b);
+  }
+
+  // Canto dobrado no olho: anda uma porcentagem em cada lado do canto.
+  private cantoNoOlho(canto: P, valor: unknown, camadas: unknown): Dobra {
+    const direcoes: P[] = [];
+    let daqui = this.faces.filter((f) => lugar(f).some((q) => perto(q, canto)));
+    if (typeof camadas === "number") {
+      // As camadas de trás podem não ter quina neste ponto.
+      const ordem = [...new Set(daqui.map((f) => f.camada))].sort((a, b) => b - a).slice(0, camadas);
+      daqui = daqui.filter((f) => ordem.includes(f.camada));
+    }
+    for (const f of daqui) {
+      const p = lugar(f);
+      p.forEach((q, i) => {
+        if (!perto(q, canto)) return;
+        for (const v of [p[(i + 1) % p.length], p[(i + p.length - 1) % p.length]]) direcoes.push(unitario(menos(v, q)));
+      });
+    }
+    // Os lados do canto são as duas direções mais abertas entre si.
+    let lados: [P, P] | null = null;
+    let menor = 1;
+    for (const a of direcoes) {
+      for (const b of direcoes) {
+        const c = a[0] * b[0] + a[1] * b[1];
+        if (c < menor - EPS) [lados, menor] = [[a, b], c];
+      }
+    }
+    if (!lados || menor < -1 + EPS) throw new ErroDobra('"canto" precisa ser uma quina do modelo');
+    // A primeira porcentagem vale para o lado mais deitado.
+    lados.sort((a, b) => Math.abs(b[0]) - Math.abs(a[0]));
+    const t = (Array.isArray(valor) ? valor : [valor, valor]).map((x) => parseFloat(String(x)) / 100);
+    const pontas = [soma(canto, lados[0], t[0]), soma(canto, lados[1], t[1])];
+    const reta = retaPor(pontas[0], pontas[1]);
+    // Fora do canto a reta não vale: ela pode passar por outras partes do modelo.
+    return { ...this.orientar(reta, canto), entre: [0, tamanho(menos(pontas[1], pontas[0]))], quina: [canto, pontas[0], pontas[1]] };
+  }
+
+  private onde(campos: Mapa): Dobra {
+    const mover = campos.mover === undefined ? null : this.lugares.ponto(campos.mover, this.faces);
+    if (campos.canto !== undefined) return this.cantoNoOlho(this.lugares.ponto(campos.canto, this.faces), campos.tamanho, campos.camadas);
+    if (campos.linha !== undefined) return this.orientar(this.linhaDescrita(campos.linha), mover);
+    return this.levar(this.lugares.achar(campos.levar, this.faces), this.lugares.achar(campos.ate, this.faces), mover);
+  }
+
+  // Deixa só o trecho do vinco entre as duas referências.
+  private limites(reta: Reta, trecho: unknown[]): P {
+    const t = trecho.map((v) => {
+      const l = this.lugares.achar(v, this.faces);
+      const p = "ponto" in l ? l.ponto : cruzamento(reta, retaPor(...l.linha));
+      if (!p) throw new ErroDobra(`em "trecho", "${v}" não cruza a dobra`);
+      return aoLongo(reta, p);
+    });
+    return [Math.min(...t), Math.max(...t)];
+  }
+
+  private aparar(plano: Plano, trecho: unknown[]) {
+    const [a, b] = this.limites(plano.reta, trecho);
+    const partes = plano.vinco.flatMap((s, i): { vinco: Segmento; naFolha: Segmento }[] => {
+      const [s0, s1] = s.map((p) => aoLongo(plano.reta, p));
+      const [k0, k1] = [Math.max(a, s0), Math.min(b, s1)].map((x) => (x - s0) / (s1 - s0));
+      if (k1 - k0 < EPS * 10) return [];
+      const [p, q] = plano.vincoNaFolha[i];
+      return [{
+        vinco: [soma(s[0], menos(s[1], s[0]), k0), soma(s[0], menos(s[1], s[0]), k1)],
+        naFolha: [soma(p, menos(q, p), k0), soma(p, menos(q, p), k1)],
+      }];
+    });
+    if (!partes.length) throw new ErroDobra('o "trecho" ficou vazio');
+    plano.vinco = partes.map((x) => x.vinco);
+    plano.vincoNaFolha = partes.map((x) => x.naFolha);
+  }
+
+  // ---------- operações ----------
+
+  private dobra(operacao: "vincar" | "dobrar", campos: Mapa) {
+    const tipo = campos.tipo === "montanha" ? "montanha" : "vale";
+    const destino = String(campos.destino ?? "").match(/(\d+) e (\d+)/);
+    const escolha: Escolha = {
+      camadas: campos.camadas as Escolha["camadas"],
+      aba: campos.aba as string | undefined,
+      destino: destino ? [Number(destino[1]), Number(destino[2])] : undefined,
+    };
+    const nome = this.repetindo ? undefined : (campos.nome as string | undefined);
+    const uma = this.onde(campos);
+    escolha.entre = uma.entre;
+    const lados: { dobra: Dobra; nome?: string }[] = [{ dobra: uma, nome }];
+    if (campos.espelhar === "sim") {
+      const reta: Reta = { p: aplicar(ESPELHO, uma.reta.p), d: [-uma.reta.d[0], uma.reta.d[1]] };
+      lados.push({
+        dobra: { reta, sentido: -uma.sentido as 1 | -1, entre: uma.entre, quina: uma.quina?.map((p) => aplicar(ESPELHO, p)) as Escolha["quina"] },
+        nome: nome && trocarLado(nome),
+      });
+    }
+
+    const antes = this.faces;
+    let atuais = antes;
+    const novos: Segmento[] = [];
+    let espera: { faces: Face[]; planos: Plano[] } | null = null;
+    const gravar = () => {
+      if (!espera) return;
+      this.quadro(operacao, espera.faces, {
+        tipo,
+        noOlho: campos.tamanho !== undefined,
+        movimentos: espera.planos.map(({ reta, sentido }) => ({
+          tipo: "dobra",
+          a: reta.p,
+          n: soma([0, 0], normal(reta.d), sentido),
+          z: tipo === "vale" ? 1 : -1,
+        })),
+        linhas: espera.planos.flatMap((p) => juntar(p.vinco)),
+      });
+      espera = null;
+    };
+
+    const trechos: Segmento[][] = [];
+    let vincoDoPrimeiro: Segmento[] = [];
+    for (const [qual, { dobra }] of lados.entries()) {
+      escolha.quina = dobra.quina;
+      // Do outro lado, a aba com nome também é a do outro lado.
+      if (qual === 1 && escolha.aba) escolha.aba = trocarLado(escolha.aba);
+      const conferido = planejar(operacao === "vincar" ? antes : atuais, dobra.reta, dobra.sentido, tipo, escolha);
+      let plano = conferido;
+      let anterior: { faces: Face[]; planos: Plano[] } | null = espera;
+      if (anterior) {
+        // Os dois lados só se movem juntos se um não passa pelo outro.
+        const juntos: Plano | null = (() => {
+          try {
+            return planejar(anterior.faces, dobra.reta, dobra.sentido, tipo, escolha);
+          } catch {
+            return null;
+          }
+        })();
+        const ocupado = anterior.faces.filter((f) => f.movimento !== undefined).map(lugar);
+        const passagem = conferido.movem.flatMap((f) => {
+          const p = lugar(f);
+          const m = espelho(dobra.reta);
+          return [p, p.map((q) => aplicar(m, q))];
+        });
+        if (juntos && !passagem.some((x) => ocupado.some((y) => sobrepoe(x, y)))) plano = juntos;
+        else {
+          gravar();
+          anterior = null;
+        }
+      }
+      if (!anterior) atuais = (operacao === "vincar" ? antes : atuais).map(assentar);
+      if (!anterior && operacao === "dobrar") plano = planejar(atuais, dobra.reta, dobra.sentido, tipo, escolha);
+      const i = lados.findIndex((l) => l.dobra === dobra);
+      if (campos.trecho) {
+        if (i === 0) this.aparar(plano, campos.trecho as unknown[]);
+        else {
+          // O outro lado tem o mesmo trecho, espelhado.
+          plano.vincoNaFolha = this.espelhar(trechos[0]);
+          plano.vinco = vincoDoPrimeiro.map((s) => s.map((p) => aplicar(ESPELHO, p)) as Segmento);
+        }
+      }
+      if (i === 0) vincoDoPrimeiro = plano.vinco;
+      const planos: Plano[] = [...(anterior?.planos ?? []), plano];
+      atuais = dobrar(plano, escolha, planos.length - 1);
+      espera = { faces: atuais, planos };
+      trechos.push(plano.vincoNaFolha);
+      novos.push(...plano.vincoNaFolha);
+      const batismo = lados[i].nome;
+      if (batismo) {
+        this.lugares.batizar(batismo, trechos[i], operacao === "vincar" ? antes : atuais, operacao === "vincar" ? [] : plano.movem);
+        if (operacao === "dobrar") {
+          atuais = atuais.map((f) => (f.movimento === planos.length - 1 ? { ...f, abas: [...f.abas, batismo] } : f));
+          espera = { faces: atuais, planos };
+        }
+      }
+    }
+    gravar();
+    this.vincos.push(...novos);
+    if (operacao === "dobrar") this.parar(atuais);
+  }
+
+  // Espelha um vinco pelo eixo em pé, como quem olha vê o modelo.
+  private espelhar(naFolha: Segmento[]): Segmento[] {
+    return naFolha.flatMap((s): Segmento[] => {
+      const dono = this.faces.find((f) => recortar(f.o, s));
+      if (!dono) return [];
+      const alvo = s.map((p) => aplicar(ESPELHO, aplicar(dono.m, p))) as Segmento;
+      for (const f of [...this.faces].sort((a, b) => b.camada - a.camada)) {
+        const r = recortar(lugar(f), alvo);
+        if (!r) continue;
+        const [a, b] = lugar(f);
+        const reta = retaPor(a, b);
+        const naBase = retaPor(f.o[0], f.o[1]);
+        const n = lado(f.m);
+        return [r.map((p) => {
+          const [t, d] = [aoLongo(reta, p), distancia(reta, p) * n];
+          return soma(soma(naBase.p, naBase.d, t), normal(naBase.d), d);
+        }) as Segmento];
+      }
+      return [];
+    });
+  }
+
+  private prega(campos: Mapa) {
+    if (campos.camadas !== "todas") throw new ErroDobra('por enquanto, "prega" só funciona com "camadas: todas"');
+    const alvo = retaPor(...this.lugares.linha(campos.encostar_em, this.faces));
+    const largura = parseFloat(String(campos.tamanho)) / 100;
+    const direcao: P = { cima: [0, 1], baixo: [0, -1], esquerda: [-1, 0], direita: [1, 0] }[String(campos.por_cima)] as P;
+    const [n0, n1] = normal(alvo.d);
+    const escala = n0 * direcao[0] + n1 * direcao[1];
+    if (Math.abs(escala) < EPS * 10) {
+      throw new ErroDobra(`"por_cima: ${campos.por_cima}" não combina com a direção de "encostar_em"`);
+    }
+    // Aponta para a parte que cobre.
+    const n: P = escala > 0 ? [n0, n1] : [-n0, -n1];
+    const montanha: Reta = { p: soma(alvo.p, n, 2 * largura), d: alvo.d };
+    const vale: Reta = { p: soma(alvo.p, n, largura), d: alvo.d };
+    const antes = new Map(this.faces.map((f) => [f.camada, f]));
+    const r = pregar(this.faces, montanha, vale);
+    const nome = typeof campos.nome === "string" ? campos.nome : "";
+    if (nome) {
+      const partes = ["tira", "coberta"] as const;
+      r.faces = r.faces.map((f) => {
+        const camada = f.inicio?.camada ?? [...antes.values()].find((x) => x.m === f.m)?.camada ?? 0;
+        return { ...f, pregas: { ...f.pregas, [nome]: { parte: f.movimento === undefined ? "cobre" : partes[f.movimento], camada } } };
+      });
+    }
+    this.quadro("prega", r.faces, {
+      tipo: "montanha",
+      noOlho: true,
+      movimentos: [
+        { tipo: "dobra", a: montanha.p, n: [-n[0], -n[1]], z: -1 },
+        { tipo: "recuo", n, largura },
+      ],
+      linhas: juntar(r.vinco),
+    });
+    if (nome) this.lugares.batizarPrega(nome, r.montanha, r.vale, r.faces);
+    this.vincos.push(...r.vincos);
+    this.parar(r.faces);
+  }
+
+  private puxar(campos: Mapa) {
+    const linha = (nome: unknown) => ({ aba: String(nome), linha: this.lugares.linha(nome, this.faces) });
+    const { aba, linha: l } = linha(campos.aba);
+    const abrindo = ((campos.abrindo as unknown[] | undefined) ?? []).map(linha);
+    const r = puxar(this.faces, aba, l, abrindo);
+    this.quadro("puxar", r.faces, { movimentos: r.movimentos, linhas: r.vinco });
+    this.parar(r.faces);
+  }
+
+  private achatar(campos: Mapa) {
+    const canto = String(campos.canto);
+    const m = canto.match(/^(\w+)\.(esq|dir|cima|baixo)$/);
+    if (!m || !this.lugares.ehPrega(m[1])) {
+      throw new ErroDobra('por enquanto, "achatar" só funciona no canto de uma prega, como prega_1.dir');
+    }
+    const lado = m[2];
+    const t = (Array.isArray(campos.tamanho) ? campos.tamanho : [campos.tamanho, campos.tamanho]).map((x) => parseFloat(String(x)) / 100);
+    const r = achatar(this.faces, {
+      nome: m[1],
+      canto: this.lugares.ponto(canto, this.faces),
+      beirada: this.lugares.beirada(m[1], this.faces),
+      ombro: this.lugares.ponto(`${m[1]}.ombro_${lado}`, this.faces),
+      tamanho: [t[0], t[1]],
+    });
+    this.quadro("achatar", r.faces, { tipo: "vale", noOlho: true, movimentos: r.movimentos, linhas: juntar(r.vinco) });
+    this.vincos.push(...r.naFolha);
+    this.parar(r.faces);
+  }
+
+  private colapsar(campos: Mapa) {
+    const vincos = (["vales", "montanhas"] as const).flatMap((campo) =>
+      (campos[campo] as unknown[]).map((v): Vinco => {
+        const { linha, trecho } = (typeof v === "object" ? v : { linha: v }) as { linha: string; trecho?: unknown[] };
+        let s = this.lugares.linha(linha, this.faces);
+        if (trecho) {
+          const reta = retaPor(...s);
+          const [a, b] = this.limites(reta, trecho).map((t) => soma(reta.p, reta.d, t));
+          s = [a, b];
+        }
+        return { trecho: s, tipo: campo === "vales" ? "vale" : "montanha" };
+      })
+    );
+    const r = colapsar(this.faces, vincos);
+    this.quadro("colapsar", r.faces, { movimentos: r.movimentos, aproximado: !r.exato || undefined });
+    this.vincos.push(...r.naFolha);
+    this.parar(r.faces);
+  }
+
+  // Refaz passos anteriores em outros lugares: troca o nome e o lado da
+  // primeira referência pelos do lugar novo.
+  private repetir(campos: Mapa) {
+    const acoes = (campos.passos as unknown[]).flatMap((n) => this.feitos.get(Number(n)) ?? []).filter((a) => a.operacao !== "ampliar");
+    const partes = (v: unknown) => String(v).match(/^(\w+)\.(\w*?)(esq|dir|cima|baixo)$/);
+    const origem = acoes.map((a) => partes((a.campos as Mapa)?.canto)).find(Boolean);
+    if (!origem) throw new ErroDobra('"repetir" só funciona em passos com "canto", como prega_1.dir');
+    this.repetindo = true;
+    for (const alvo of campos.em as unknown[]) {
+      const novo = partes(alvo);
+      if (!novo) throw new ErroDobra(`"${alvo}" não é um canto como ${origem[0]}`);
+      const trocar = (v: unknown): unknown => {
+        if (Array.isArray(v)) return v.map(trocar);
+        if (typeof v === "object" && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trocar(x)]));
+        const p = typeof v === "string" ? partes(v) : null;
+        return p && p[1] === origem[1] && p[3] === origem[3] ? `${novo[1]}.${p[2]}${novo[3]}` : v;
+      };
+      for (const a of acoes) this.fazer({ ...a, campos: trocar(a.campos) });
+    }
+    this.repetindo = false;
+  }
+
+  // As porcentagens contam a partir do canto de cima, à esquerda do modelo.
+  private desenhar(formas: Mapa[]) {
+    const pontos = this.faces.flatMap(lugar);
+    const [x0, x1] = [Math.min, Math.max].map((g) => g(...pontos.map((p) => p[0])));
+    const [y0, y1] = [Math.min, Math.max].map((g) => g(...pontos.map((p) => p[1])));
+    const n = (v: unknown) => parseFloat(String(v)) / 100;
+    const ponto = (v: unknown): P => {
+      const [x, y] = (v as unknown[]).map(n);
+      return [x0 + (x1 - x0) * x, y1 - (y1 - y0) * y];
+    };
+    const desenhos = formas.map((f): Desenho => {
+      const cor = String(f.cor);
+      if (f.circulo) return { tipo: "circulo", centro: ponto(f.circulo), raio: n(f.raio) * (x1 - x0), cor };
+      if (f.poligono) return { tipo: "poligono", pontos: (f.poligono as unknown[]).map(ponto), cor };
+      return { tipo: "curva", pontos: (f.curva as unknown[]).map(ponto) as [P, P, P], espessura: n(f.espessura) * (x1 - x0), cor };
+    });
+    this.quadro("desenhar", this.faces, { desenhos: [...(this.quadros.at(-1)?.desenhos ?? []), ...desenhos] });
+  }
+
+  private virar(eixo: "horizontal" | "vertical") {
+    const m = VIRAR[eixo];
+    const viradas = numerar(
+      this.faces.map((f) => ({
+        ...f,
+        m: compor(m, f.m),
+        camada: -f.camada,
+        // Virado, o que estava na frente fica atrás, também dentro das pregas.
+        pregas: f.pregas && Object.fromEntries(Object.entries(f.pregas).map(([k, v]) => [k, { ...v, camada: -v.camada }])),
+        inicio: { m: f.m, camada: f.camada },
+      }))
+    );
+    this.quadro("virar", viradas, { eixo });
+    this.parar(viradas);
+  }
+
+  // Ângulo em graus, no sentido horário, como na página de símbolos.
+  private girar(angulo: number) {
+    const t = (-angulo * Math.PI) / 180;
+    const m: Matriz = [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0];
+    const giradas = this.faces.map((f) => ({ ...f, m: compor(m, f.m), inicio: { m: f.m, camada: f.camada } }));
+    this.quadro("girar", giradas, { angulo });
+    this.parar(giradas);
+  }
+}
+
+// Lê um arquivo de passos e monta a animação até onde o motor consegue ir.
+export function montarRoteiro(texto: string): { roteiro: Roteiro | null; problemas: Problema[] } {
+  const { animacao, problemas } = lerAnimacao(texto);
+  if (!animacao) return { roteiro: null, problemas };
+  const peca = animacao.pecas.unica;
+  if (!peca) {
+    problemas.push({ nivel: "aviso", mensagem: "modelos com mais de uma peça ainda não são animados" });
+    return { roteiro: null, problemas };
+  }
+
+  const montador = new Montador(peca.papel);
+  const roteiro: Roteiro = { papel: peca.papel, fundo: animacao.fundo, quadros: montador.quadros };
+  for (const { n, texto: legenda, fazer } of peca.passos) {
+    const parada = fazer.find((a) => !ANIMADAS.has(a.operacao));
+    if (parada) {
+      roteiro.paraEm = n;
+      problemas.push({
+        nivel: "aviso",
+        passo: n,
+        linha: parada.linha,
+        mensagem: `a animação para antes daqui, porque o motor ainda não faz "${parada.operacao}"`,
+      });
+      break;
+    }
+    for (const acao of fazer) {
+      try {
+        montador.rodar(n, legenda, acao);
+      } catch (e) {
+        if (!(e instanceof ErroDobra)) throw e;
+        problemas.push({ nivel: "erro", passo: n, linha: acao.linha, mensagem: e.message });
+        return { roteiro: null, problemas };
+      }
+    }
+  }
+  return { roteiro, problemas };
+}
+
+// Prepara o roteiro para a tela: assenta as camadas e arredonda os números,
+// para a página ficar mais leve. Cinco casas são menos de
+// um centésimo de milímetro numa folha comum.
+export function compactar(roteiro: Roteiro): Roteiro {
+  return JSON.parse(JSON.stringify(assentarCamadas(roteiro), (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v)));
+}

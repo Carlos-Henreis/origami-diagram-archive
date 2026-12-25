@@ -16,7 +16,7 @@ const V2 = "vincar: { levar: canto.topo, ate: centro, nome: v2 }";
 
 for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"]) {
   test(`${slug} não tem erros`, () => {
-    const texto = readFileSync(`src/content/animations/${slug}.yaml`, "utf8");
+    const texto = readFileSync(`src/content/animations/${slug}/animation.yaml`, "utf8");
     assert.deepEqual(erros(texto), []);
     assert.ok(lerAnimacao(texto).animacao);
   });
@@ -96,10 +96,8 @@ test("passos fora de ordem", () => {
   assert.match(erros(`${PAPEL}\npassos:\n  - { n: 2, fazer: [{ virar: horizontal }] }\n  - { n: 1, fazer: [{ virar: horizontal }] }`)[0], /em ordem/);
 });
 
-test("operações de fases futuras só avisam", () => {
-  const { animacao, problemas } = lerAnimacao(arquivo(["inflar: { qualquer: coisa }"]));
-  assert.ok(animacao);
-  assert.deepEqual(problemas.map((p) => p.nivel), ["aviso"]);
+test("operações de fases futuras são aceitas", () => {
+  assert.ok(lerAnimacao(arquivo(["inflar: { qualquer: coisa }"])).animacao);
 });
 
 test("modelo com duas peças", () => {

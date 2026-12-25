@@ -33,17 +33,19 @@ passos:
       - prega: { encostar_em: diagonal, tamanho: 6%, por_cima: baixo, camadas: todas, nome: prega_1 }
       - prega: { encostar_em: v2, tamanho: 5%, por_cima: baixo, camadas: todas, nome: prega_2 }
       - virar: horizontal
-  # O passo 11 inclui o 12.
+  # O passo 11 inclui o 12. A prega foi feita com o modelo virado, então o
+  # canto que aparece à direita é o esquerdo dela.
   - n: 11
     fazer:
-      - ampliar: prega_1.dir
-      - achatar: { canto: prega_1.dir, tamanho: [5.5%, 12%] }
+      - ampliar: prega_1.esq
+      - achatar: { canto: prega_1.esq, tamanho: [5.5%, 12%] }
   - n: 13
     fazer:
-      - dobrar: { canto: prega_1.ombro_dir, tamanho: [4.5%, 8.5%], camadas: todas }
+      - ampliar: prega_1.ombro_esq
+      - dobrar: { canto: prega_1.ombro_esq, tamanho: [4.5%, 8.5%], camadas: todas }
   - n: 14
     fazer:
-      - repetir: { passos: [11, 13], em: [prega_1.esq, prega_2.dir, prega_2.esq] }
+      - repetir: { passos: [11, 13], em: [prega_1.dir, prega_2.esq, prega_2.dir] }
   - n: 16
     fazer:
       - dobrar: { canto: ponta_cima.dir, tamanho: [6%, 8%], camadas: todas }
@@ -51,4 +53,11 @@ passos:
       - virar: horizontal
   - n: 19
     fazer:
-      - desenhar: rosto_e_botoes
+      - desenhar:
+          - { circulo: [39%, 10%], raio: 3%, cor: "#1a1a1a" }
+          - { circulo: [61%, 10%], raio: 3%, cor: "#1a1a1a" }
+          - { poligono: [[50%, 10%], [47%, 14%], [68%, 20%]], cor: "#f58a3c" }
+          - { curva: [[38%, 20%], [50%, 24%], [62%, 20%]], espessura: 1.5%, cor: "#1a1a1a" }
+          - { circulo: [50%, 30%], raio: 3%, cor: "#1a1a1a" }
+          - { circulo: [50%, 40%], raio: 3%, cor: "#1a1a1a" }
+          - { circulo: [50%, 50%], raio: 3%, cor: "#1a1a1a" }
