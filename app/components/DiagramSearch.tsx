@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import ViewCount from "./ViewCount";
 import type { DiagramSummary } from "../lib/diagrams";
 
-type SortOption = "recent" | "alphabetical" | "oldest";
+type SortOption = "recent" | "popular" | "alphabetical" | "oldest";
 
 const sortLabels: Record<SortOption, string> = {
-  recent: "most recent",
+  recent: "Most recent",
+  popular: "Most popular",
   alphabetical: "A–Z",
   oldest: "Oldest",
 };
@@ -16,6 +18,15 @@ const sortLabels: Record<SortOption, string> = {
 export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[] }) {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("recent");
+  const [views, setViews] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    fetch("/api/views")
+      .then((response) => (response.ok ? response.json() : {}))
+      .then(setViews)
+      .catch(() => {});
+  }, []);
+
   const filtered = useMemo(() => {
     const result = diagrams.filter((d) =>
       d.title.toLowerCase().includes(query.toLowerCase())
@@ -23,17 +34,22 @@ export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[]
 
     result.sort((a, b) => {
       if (sortBy === "alphabetical") {
-        return a.title.localeCompare(b.title, "pt-BR");
+        return a.title.localeCompare(b.title, "en");
       }
 
       const diff =
         new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
 
+      if (sortBy === "popular") {
+        // Em caso de empate, o mais recente vem primeiro.
+        return (views[b.slug] ?? 0) - (views[a.slug] ?? 0) || -diff;
+      }
+
       return sortBy === "oldest" ? diff : -diff;
     });
 
     return result;
-  }, [query, diagrams, sortBy]);
+  }, [query, diagrams, sortBy, views]);
 
   return (
     <div className="space-y-8">
@@ -94,11 +110,18 @@ export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[]
                   </p>
                 )}
 
-                {entry.originalAuthor && (
+                {entry.originalAuthor && entry.originalAuthor !== "N/A" && (
                   <p className="theme-copy mt-4 text-xs">
-                    Original by {entry.originalAuthor}
+                    {entry.originalAuthor === "Traditional"
+                      ? "Traditional design"
+                      : `Original by ${entry.originalAuthor}`}
                   </p>
                 )}
+
+                <ViewCount
+                  views={views[entry.slug]}
+                  className="mt-4 text-sm"
+                />
               </div>
             </Link>
           ))

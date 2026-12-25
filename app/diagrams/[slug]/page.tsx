@@ -5,6 +5,7 @@ import { createReader } from "@keystatic/core/reader";
 import keystaticConfig from "../../../keystatic.config";
 import { Metadata } from "next";
 import Accordion from "../../components/Accordion";
+import ViewTracker from "../../components/ViewTracker";
 import Link from 'next/link';
 // Se estiver usando lucide-react (comum em projetos shadcn/tailwind)
 import { ArrowLeft, BookOpen } from "lucide-react";
@@ -95,9 +96,10 @@ export default async function DiagramPage({
         </Link>
         </div>
       {/* Title */}
-      <h1 className="text-4xl font-bold tracking-tight mb-6">
+      <h1 className="text-4xl font-bold tracking-tight mb-3">
         {diagram.title}
       </h1>
+      <ViewTracker slug={slug} />
 
       {/* Download Button */}
       {diagram.pdf && (

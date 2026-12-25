@@ -60,7 +60,7 @@ export default async function HomePage() {
 
       <section className="relative max-w-6xl mx-auto px-6 pb-16">
         <h3 className="text-5xl md:text-6xl font-semibold tracking-tight pb-6">
-          About This project
+          About This Project
         </h3>
 
         <Accordion

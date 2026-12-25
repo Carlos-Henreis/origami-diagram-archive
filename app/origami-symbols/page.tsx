@@ -4,7 +4,7 @@ import OrigamiSymbolsGuide from "../components/OrigamiSymbolsGuide";
 const BASE_URL = "https://origami.cahenre.com.br";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const url = `${BASE_URL}/symbols`;
+  const url = `${BASE_URL}/origami-symbols`;
   const title = "Origami Symbols Legend | Folding Notation Guide";
   const description =
     "Understand every symbol used in our origami diagrams. Designed for beginners, this guide will help you read, interpret, and follow each folding step with clarity and confidence.";
