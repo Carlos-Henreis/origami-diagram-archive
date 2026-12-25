@@ -1,0 +1,273 @@
+import {
+  AmbientLight,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DirectionalLight,
+  FrontSide,
+  Group,
+  LineBasicMaterial,
+  LineSegments,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { aplicar, soma, type P } from "../../lib/dobras/plano";
+import type { Quadro, Roteiro } from "../../lib/dobras/roteiro";
+
+// Desenha o roteiro. O tempo entra de fora, então dá para pausar, voltar e
+// arrastar a barra sem guardar nada aqui.
+
+// Distância entre camadas, só para uma face não piscar por cima da outra.
+const FOLGA = 0.0016;
+const PAUSA = 0.5;
+const DURACAO: Record<Quadro["acao"], number> = {
+  vincar: 2.4,
+  dobrar: 2,
+  prega: 2.6,
+  virar: 1.8,
+  girar: 1.4,
+  ampliar: 0.8,
+};
+
+type V = [number, number, number];
+
+const suave = (p: number) => p * p * (3 - 2 * p);
+const mistura = (a: number, b: number, p: number) => a + (b - a) * p;
+const limitar = (v: number) => Math.max(0, Math.min(1, v));
+
+export type Tempo = { inicio: number; passo: number };
+
+export function tempos({ quadros }: Roteiro) {
+  let total = 0;
+  const inicios = quadros.map((q) => {
+    const inicio = total;
+    total += DURACAO[q.acao] + PAUSA;
+    return { inicio, passo: q.passo };
+  });
+  return { inicios, total };
+}
+
+// Quanto da dobra já foi feito. Em "vincar" o papel vai e volta.
+function avanco(q: Quadro, p: number) {
+  if (q.acao !== "vincar") return suave(p);
+  if (p < 0.42) return suave(p / 0.42);
+  return p < 0.55 ? 1 : 1 - suave((p - 0.55) / 0.45);
+}
+
+function mover(q: Quadro, i: number | undefined, [x, y]: P, e: number): V {
+  const mov = i === undefined ? undefined : q.movimentos[i];
+  if (!mov) return [x, y, 0];
+  const angulo = e * Math.PI;
+  if (mov.tipo === "recuo") {
+    const k = mov.largura * (1 - Math.cos(angulo));
+    return [x + mov.n[0] * k, y + mov.n[1] * k, -mov.largura * Math.sin(angulo)];
+  }
+  const w = (x - mov.a[0]) * mov.n[0] + (y - mov.a[1]) * mov.n[1];
+  const k = w * (Math.cos(angulo) - 1);
+  return [x + mov.n[0] * k, y + mov.n[1] * k, mov.z * w * Math.sin(angulo)];
+}
+
+// Posição de um ponto da face, com a altura da camada na direção da normal.
+function posicionar(q: Quadro, e: number) {
+  const alturas = [0, 1].map((k) => Math.max(...q.faces.map((f) => f.camadas[k])) / 2);
+  return q.faces.map((f) => {
+    const onde = (p: P) => mover(q, f.movimento, aplicar(f.m, p), e);
+    const [a, b, c] = [f.o[0], soma(f.o[0], [1, 0]), soma(f.o[0], [0, 1])].map(onde);
+    const u = b.map((v, i) => v - a[i]);
+    const v = c.map((w, i) => w - a[i]);
+    const n: V = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    // No giro do modelo inteiro as faces não se movem entre si.
+    const solta = q.acao === "virar" || q.acao === "girar";
+    const altura = solta
+      ? (f.camadas[0] - alturas[0]) * f.lados[0]
+      : mistura((f.camadas[0] - alturas[0]) * f.lados[0], (f.camadas[1] - alturas[1]) * f.lados[1], e);
+    return (p: P): V => {
+      const r = onde(p);
+      return [r[0] + n[0] * altura * FOLGA, r[1] + n[1] * altura * FOLGA, r[2] + n[2] * altura * FOLGA];
+    };
+  });
+}
+
+function criarMalha(cor: string) {
+  const geometria = new BufferGeometry();
+  const malha = new Mesh(
+    geometria,
+    new MeshLambertMaterial({ color: cor, side: FrontSide, polygonOffset: true, polygonOffsetFactor: 0.1, polygonOffsetUnits: 1 })
+  );
+  malha.frustumCulled = false;
+  return malha;
+}
+
+function trocar(geometria: BufferGeometry, nome: string, valores: number[]) {
+  const atual = geometria.getAttribute(nome);
+  if (atual && atual.array.length === valores.length) {
+    (atual.array as Float32Array).set(valores);
+    atual.needsUpdate = true;
+  } else {
+    // Tamanho novo pede um buffer novo, e o antigo precisa sair da placa de vídeo.
+    geometria.dispose();
+    geometria.setAttribute(nome, new BufferAttribute(new Float32Array(valores), 3));
+  }
+}
+
+// Traços da linha de dobra: pontos no vale, traço e ponto na montanha.
+function tracejar(q: Quadro): number[] {
+  const largura = 0.006;
+  const padrao = q.tipo === "montanha" ? [0.04, 0.014, 0.008, 0.014] : [0.009, 0.013];
+  const saida: number[] = [];
+  for (const [a, b] of q.linhas) {
+    const total = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const d: P = [(b[0] - a[0]) / total, (b[1] - a[1]) / total];
+    const n: P = [-d[1] * largura, d[0] * largura];
+    for (let t = 0, i = 0; t < total; t += padrao[i % padrao.length], i++) {
+      if (i % 2) continue;
+      const [p, r] = [soma(a, d, t), soma(a, d, Math.min(total, t + padrao[i % padrao.length]))];
+      const c = [soma(p, n), soma(p, n, -1), soma(r, n, -1), soma(r, n)];
+      for (const k of [0, 1, 2, 0, 2, 3]) saida.push(c[k][0], c[k][1], 0);
+    }
+  }
+  return saida;
+}
+
+export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
+  const { quadros, papel } = roteiro;
+  const { inicios, total } = tempos(roteiro);
+  const desenhista = new WebGLRenderer({ antialias: true, alpha: true });
+  desenhista.domElement.style.cssText = "display:block;width:100%;height:100%";
+  alvo.append(desenhista.domElement);
+
+  const cena = new Scene();
+  const camera = new PerspectiveCamera(28, 1, 0.5, 40);
+  cena.add(new AmbientLight(0xffffff, 1.9));
+  const sol = new DirectionalLight(0xffffff, 1.7);
+  sol.position.set(-3, 5, 8);
+  cena.add(sol);
+
+  const modelo = new Group();
+  const [frente, verso] = [criarMalha(papel.frente), criarMalha(papel.verso)];
+  const linhas = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ vertexColors: true }));
+  linhas.frustumCulled = false;
+  const dobra = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: 0xf0521f, depthTest: false, side: 2 }));
+  dobra.frustumCulled = false;
+  dobra.renderOrder = 10;
+  modelo.add(frente, verso, linhas, dobra);
+  cena.add(modelo);
+
+  // Enquadramento de cada quadro: o papel antes e depois, ou o detalhe ampliado.
+  let foco: { passo: number; p: P } | null = null;
+  const caixas = quadros.map((q) => {
+    if (q.foco) foco = { passo: q.passo, p: q.foco };
+    if (foco && foco.passo === q.passo) {
+      return { centro: new Vector3(foco.p[0], foco.p[1], 0), tamanho: new Vector3(0.5, 0.5, 0) };
+    }
+    const pontos = [0, 1].flatMap((e) => {
+      const f = posicionar(q, e);
+      return q.faces.flatMap((face, i) => face.o.map((p) => f[i](p)));
+    });
+    // Ao virar ou girar o modelo passa por outras posições, simétricas ao centro.
+    if (q.acao === "virar") pontos.push(...pontos.map(([x, y, z]): V => (q.eixo === "vertical" ? [x, -y, z] : [-x, y, z])));
+    if (q.acao === "girar") pontos.push(...pontos.flatMap(([x, y, z]): V[] => [[y, x, z], [-y, -x, z]]));
+    const [min, max] = [Math.min, Math.max].map((g) => [0, 1].map((k) => g(...pontos.map((p) => p[k]))));
+    return {
+      centro: new Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, 0),
+      tamanho: new Vector3(max[0] - min[0], max[1] - min[1], 0),
+    };
+  });
+
+  let [guinada, inclinacao] = [-0.3, 0.3];
+  let tracejado = -1;
+  const [corBorda, corVinco] = [new Color("#20242a"), new Color("#98a0a6")];
+
+  function desenhar(tempo: number) {
+    let i = quadros.length - 1;
+    while (i > 0 && inicios[i].inicio > tempo) i--;
+    const q = quadros[i];
+    const p = limitar((tempo - inicios[i].inicio) / DURACAO[q.acao]);
+    const e = avanco(q, p);
+    const inteiro = q.acao === "virar" || q.acao === "girar";
+    const onde = posicionar(q, inteiro ? 0 : e);
+
+    const triangulos: number[] = [];
+    const invertidos: number[] = [];
+    q.faces.forEach((f, k) => {
+      const v = f.o.map(onde[k]);
+      for (let j = 2; j < v.length; j++) {
+        triangulos.push(...v[0], ...v[j - 1], ...v[j]);
+        invertidos.push(...v[0], ...v[j], ...v[j - 1]);
+      }
+    });
+    trocar(frente.geometry, "position", triangulos);
+    trocar(verso.geometry, "position", invertidos);
+    frente.geometry.computeVertexNormals();
+    verso.geometry.computeVertexNormals();
+
+    const pontos: number[] = [];
+    const cores: number[] = [];
+    for (const [lista, cor] of [[q.bordas, corBorda], [q.vincos, corVinco]] as const) {
+      for (const [k, a, b] of lista) {
+        pontos.push(...onde[k](a), ...onde[k](b));
+        cores.push(cor.r, cor.g, cor.b, cor.r, cor.g, cor.b);
+      }
+    }
+    trocar(linhas.geometry, "position", pontos);
+    trocar(linhas.geometry, "color", cores);
+
+    // A linha some quando a dobra passa da metade: dali em diante há papel em cima.
+    dobra.visible = q.linhas.length > 0 && (q.acao === "vincar" || e < 0.5);
+    if (tracejado !== i) {
+      trocar(dobra.geometry, "position", tracejar(q));
+      tracejado = i;
+    }
+
+    modelo.rotation.set(
+      q.acao === "virar" && q.eixo === "vertical" ? e * Math.PI : 0,
+      q.acao === "virar" && q.eixo === "horizontal" ? e * Math.PI : 0,
+      q.acao === "girar" ? (-e * (q.angulo ?? 0) * Math.PI) / 180 : 0
+    );
+
+    const passagem = suave(limitar(p * 4));
+    const [antes, agora] = [caixas[Math.max(0, i - 1)], caixas[i]];
+    const centro = antes.centro.clone().lerp(agora.centro, passagem);
+    const tamanho = antes.tamanho.clone().lerp(agora.tamanho, passagem);
+    const aspecto = Math.max(0.2, alvo.clientWidth / Math.max(1, alvo.clientHeight));
+    const meiaAltura = Math.max((tamanho.x * 1.15) / aspecto, tamanho.y * 1.15) / 2 + 0.04;
+    const distancia = meiaAltura / Math.tan((14 * Math.PI) / 180) + 0.3;
+    camera.aspect = aspecto;
+    camera.position.set(
+      centro.x + Math.sin(guinada) * Math.cos(inclinacao) * distancia,
+      centro.y - Math.sin(inclinacao) * distancia,
+      Math.cos(guinada) * Math.cos(inclinacao) * distancia
+    );
+    camera.lookAt(centro);
+    camera.updateProjectionMatrix();
+    desenhista.render(cena, camera);
+    return i;
+  }
+
+  return {
+    total,
+    inicios,
+    desenhar,
+    ajustar() {
+      desenhista.setPixelRatio(Math.min(2, window.devicePixelRatio));
+      desenhista.setSize(alvo.clientWidth, alvo.clientHeight, false);
+    },
+    girar(dx: number, dy: number) {
+      guinada -= dx * 0.008;
+      inclinacao = Math.max(-1.3, Math.min(1.3, inclinacao + dy * 0.006));
+    },
+    descartar() {
+      for (const o of [frente, verso, linhas, dobra]) {
+        o.geometry.dispose();
+        (o.material as MeshBasicMaterial).dispose();
+      }
+      desenhista.dispose();
+      desenhista.domElement.remove();
+    },
+  };
+}

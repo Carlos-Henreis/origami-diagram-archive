@@ -1,0 +1,20 @@
+# Modelo de teste: pregas, montanha, dobra no olho e giro. Não é um origami do site.
+papel: { proporcao: "1:2", em_cima: lado, frente: "#f0a93b", verso: "#ffffff" }
+cena: { fundo: "#23303d" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.topo, ate: borda.base, nome: meio }
+  - n: 2
+    fazer:
+      - prega: { encostar_em: meio, tamanho: 10%, por_cima: baixo, camadas: todas }
+  - n: 3
+    fazer:
+      - dobrar: { canto: canto.sup_dir, tamanho: [20%, 30%], tipo: montanha, espelhar: sim }
+  - n: 4
+    fazer:
+      - virar: horizontal
+      - dobrar: { levar: borda.base, ate: meio, camadas: 1 }
+  - n: 5
+    fazer:
+      - girar: { angulo: 90 }

@@ -23,6 +23,7 @@ export type Acao = {
   operacao: string;
   // Os campos como estão no arquivo, já conferidos.
   campos: unknown;
+  linha?: number;
 };
 
 export type Passo = {

@@ -1,7 +1,8 @@
 // Confere os arquivos de passos. Roda antes do "next build", e um erro barra a publicação.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { descrever, lerAnimacao } from "../app/lib/dobras/leitor";
+import { descrever } from "../app/lib/dobras/leitor";
+import { montarRoteiro } from "../app/lib/dobras/roteiro";
 
 const PASTA = path.join(process.cwd(), "src/content/animations");
 const DIAGRAMAS = path.join(process.cwd(), "src/content/diagrams");
@@ -12,7 +13,7 @@ const arquivos = existsSync(PASTA)
 let erros = 0;
 
 for (const arquivo of arquivos) {
-  const { problemas } = lerAnimacao(readFileSync(path.join(PASTA, arquivo), "utf8"));
+  const { problemas } = montarRoteiro(readFileSync(path.join(PASTA, arquivo), "utf8"));
   const slug = arquivo.replace(/\.ya?ml$/, "");
   if (!existsSync(path.join(DIAGRAMAS, `${slug}.yaml`))) {
     problemas.unshift({ nivel: "erro", mensagem: `não existe um diagrama chamado "${slug}"` });
