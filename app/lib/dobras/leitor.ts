@@ -548,13 +548,18 @@ export function lerAnimacao(texto: string): Leitura {
   const linhas = new LineCounter();
   const doc = parseDocument(texto, { lineCounter: linhas });
   if (doc.errors.length) {
+    // Só o primeiro: os seguintes costumam ser consequência dele.
+    const [e] = doc.errors;
+    const detalhe = e.message.split("\n")[0].replace(/ at line .*/, "");
     return {
       animacao: null,
-      problemas: doc.errors.map((e) => ({
-        nivel: "erro",
-        linha: linhas.linePos(e.pos[0]).line,
-        mensagem: `o arquivo não é um YAML válido (${e.message.split("\n")[0].replace(/ at line .*/, "")})`,
-      })),
+      problemas: [
+        {
+          nivel: "erro",
+          linha: linhas.linePos(e.pos[0]).line,
+          mensagem: `o texto não está bem formado. Confira chaves, colchetes, aspas e recuo aqui e na linha de cima (${detalhe})`,
+        },
+      ],
     };
   }
 

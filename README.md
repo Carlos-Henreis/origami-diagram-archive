@@ -29,7 +29,7 @@ npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de ca
 npm test            # testes do leitor e da geometria
 ```
 
-Para ver todas juntas, inclusive as incompletas, abra `/animation-test`. O motor lê o arquivo (`leitor.ts`), calcula as dobras no servidor (`roteiro.ts`) e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
+Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
 

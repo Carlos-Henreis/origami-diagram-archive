@@ -647,7 +647,8 @@ class Montador {
 }
 
 // Lê um arquivo de passos e monta a animação até onde o motor consegue ir.
-export function montarRoteiro(texto: string): { roteiro: Roteiro | null; problemas: Problema[] } {
+// Quando uma dobra falha, "parcial" traz os passos antes dela, para quem está escrevendo.
+export function montarRoteiro(texto: string): { roteiro: Roteiro | null; parcial?: Roteiro; problemas: Problema[] } {
   const { animacao, problemas } = lerAnimacao(texto);
   if (!animacao) return { roteiro: null, problemas };
   const peca = animacao.pecas.unica;
@@ -676,7 +677,7 @@ export function montarRoteiro(texto: string): { roteiro: Roteiro | null; problem
       } catch (e) {
         if (!(e instanceof ErroDobra)) throw e;
         problemas.push({ nivel: "erro", passo: n, linha: acao.linha, mensagem: e.message });
-        return { roteiro: null, problemas };
+        return { roteiro: null, parcial: roteiro, problemas };
       }
     }
   }
