@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import type { Quadro, Roteiro } from "../../lib/dobras/roteiro";
 import type { criarCena } from "./cena";
 
@@ -20,13 +21,15 @@ function titulo({ acao, tipo }: Quadro) {
   return "Enlarged view";
 }
 
-const BOTAO =
-  "h-11 rounded-full border border-[var(--border)] px-4 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
+const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
+const BOTAO = `grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-40 ${FOCO}`;
 
+// O tamanho segue o espaço que o componente recebe (@container), não a tela.
 export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
   const { quadros, fundo } = roteiro;
   const palco = useRef<HTMLDivElement>(null);
   const barra = useRef<HTMLInputElement>(null);
+  const trilho = useRef<HTMLDivElement>(null);
   const cena = useRef<Cena | null>(null);
   const tempo = useRef(0);
   const velocidade = useRef(1);
@@ -108,6 +111,15 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
   const atual = quadros[indice];
   const posicao = passos.indexOf(atual.passo);
 
+  // O passo atual fica no meio do trilho. Rola só o trilho, nunca a página.
+  useEffect(() => {
+    const t = trilho.current;
+    const b = t?.children[posicao] as HTMLElement | undefined;
+    if (!t || !b) return;
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    t.scrollTo({ left: b.offsetLeft - (t.clientWidth - b.offsetWidth) / 2, behavior: suave ? "smooth" : "auto" });
+  }, [posicao]);
+
   function irPara(i: number) {
     const passo = passos[Math.max(0, Math.min(passos.length - 1, i))];
     const inicio = cena.current?.inicios.find((x) => x.passo === passo)?.inicio;
@@ -117,102 +129,129 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
   }
 
   return (
-    <section aria-label="Folding animation" className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-      <div
-        ref={palco}
-        role="img"
-        aria-label={`Step ${atual.passo}: ${titulo(atual)}`}
-        className="relative h-[min(60vh,520px)] cursor-grab touch-pan-y active:cursor-grabbing"
-        style={{ background: fundo ?? "var(--surface-muted)" }}
-        onPointerDown={(e) => {
-          arrasto.current = [e.clientX, e.clientY];
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (!arrasto.current) return;
-          cena.current?.girar(e.clientX - arrasto.current[0], e.clientY - arrasto.current[1]);
-          arrasto.current = [e.clientX, e.clientY];
-          desenhar();
-        }}
-        onPointerUp={() => (arrasto.current = null)}
-        onPointerCancel={() => (arrasto.current = null)}
-      >
-        {estado !== "pronta" && (
-          <p className="absolute inset-0 grid place-items-center px-6 text-center text-white">
-            {estado === "carregando" ? "Loading animation…" : "This browser could not show the 3D animation."}
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-4 p-5">
-        <div>
-          <h3 className="text-lg font-semibold">
-            Step {atual.passo}. {titulo(atual)}
-            {atual.noOlho && <span className="ml-2 text-sm font-normal text-[var(--accent)]">by eye</span>}
-            {atual.aproximado && <span className="ml-2 text-sm font-normal text-[var(--accent)]">approximate motion</span>}
-          </h3>
-          {atual.texto && <p className="mt-1 text-[var(--muted)]">{atual.texto}</p>}
+    <section
+      aria-label="Folding animation"
+      className="@container overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+    >
+      <div className="@xl:deitada:grid @xl:deitada:grid-cols-2">
+        <div
+          ref={palco}
+          role="img"
+          aria-label={`Step ${atual.passo}: ${titulo(atual)}`}
+          className="relative aspect-square max-h-[60svh] w-full cursor-grab @xl:aspect-auto @xl:h-[min(60svh,520px)] @xl:deitada:h-[max(17rem,calc(100svh-3rem))] @xl:deitada:max-h-none touch-pan-y active:cursor-grabbing"
+          style={{ background: fundo ?? "var(--surface-muted)" }}
+          onPointerDown={(e) => {
+            arrasto.current = [e.clientX, e.clientY];
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (!arrasto.current) return;
+            cena.current?.girar(e.clientX - arrasto.current[0], e.clientY - arrasto.current[1]);
+            arrasto.current = [e.clientX, e.clientY];
+            desenhar();
+          }}
+          onPointerUp={() => (arrasto.current = null)}
+          onPointerCancel={() => (arrasto.current = null)}
+        >
+          {estado !== "pronta" && (
+            <p className="absolute inset-0 grid place-items-center px-6 text-center text-white">
+              {estado === "carregando" ? "Loading animation…" : "This browser could not show the 3D animation."}
+            </p>
+          )}
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          {passos.map((p, i) => (
-            <button
-              key={p}
-              type="button"
-              aria-label={`Go to step ${p}`}
-              aria-current={i === posicao ? "step" : undefined}
-              onClick={() => irPara(i)}
-              className={`h-11 min-w-11 flex-1 border-t-4 text-sm font-semibold ${
-                i === posicao ? "border-[var(--accent)] text-[var(--accent)]" : "border-[var(--border)] text-[var(--muted)]"
-              }`}
+        <div className="@container self-center">
+          <div className="space-y-3 p-4 @xl:space-y-4 @xl:p-5">
+            <div>
+              <h3 className="font-semibold @xl:text-lg">
+                Step {atual.passo}. {titulo(atual)}
+                {atual.noOlho && <span className="ml-2 text-sm font-normal text-[var(--accent)]">by eye</span>}
+                {atual.aproximado && (
+                  <span className="ml-2 text-sm font-normal text-[var(--accent)]">approximate motion</span>
+                )}
+              </h3>
+              {atual.texto && <p className="mt-1 text-[var(--muted)]">{atual.texto}</p>}
+            </div>
+
+            <div
+              ref={trilho}
+              className="relative flex gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
             >
-              {p}
-            </button>
-          ))}
-        </div>
+              {passos.map((p, i) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-label={`Go to step ${p}`}
+                  aria-current={i === posicao ? "step" : undefined}
+                  onClick={() => irPara(i)}
+                  className={`h-11 min-w-11 flex-1 border-t-4 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                    i === posicao
+                      ? "border-[var(--accent)] text-[var(--accent)]"
+                      : "border-[var(--border)] text-[var(--muted)]"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="h-11 min-w-24 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)]"
-            onClick={() => {
-              if (!tocando && fim) tempo.current = 0;
-              setTocando(!tocando);
-            }}
-          >
-            {tocando ? "Pause" : fim ? "Replay" : "Play"}
-          </button>
-          <button type="button" className={BOTAO} onClick={() => irPara(posicao - 1)}>
-            Previous
-          </button>
-          <button type="button" className={BOTAO} onClick={() => irPara(posicao + 1)}>
-            Next
-          </button>
-          <input
-            ref={barra}
-            type="range"
-            min={0}
-            max={1000}
-            defaultValue={0}
-            aria-label="Position in the animation"
-            className="h-11 min-w-32 flex-1 accent-[var(--accent)]"
-            onChange={(e) => {
-              if (!cena.current) return;
-              setTocando(false);
-              tempo.current = (Number(e.target.value) / 1000) * cena.current.total;
-              desenhar();
-            }}
-          />
-          <select
-            aria-label="Speed"
-            defaultValue="1"
-            className={`${BOTAO} bg-[var(--surface)]`}
-            onChange={(e) => (velocidade.current = Number(e.target.value))}
-          >
-            <option value="0.5">Slow</option>
-            <option value="1">Normal</option>
-            <option value="2">Fast</option>
-          </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={BOTAO}
+                aria-label="Previous step"
+                disabled={posicao === 0}
+                onClick={() => irPara(posicao - 1)}
+              >
+                <SkipBack size={18} />
+              </button>
+              <button
+                type="button"
+                className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-3 text-sm font-semibold text-[var(--accent-foreground)] @xs:w-28 @xs:flex-none ${FOCO}`}
+                onClick={() => {
+                  if (!tocando && fim) tempo.current = 0;
+                  setTocando(!tocando);
+                }}
+              >
+                {tocando ? <Pause size={16} /> : fim ? <RotateCcw size={16} /> : <Play size={16} />}
+                <span className="sr-only @xs:not-sr-only">{tocando ? "Pause" : fim ? "Replay" : "Play"}</span>
+              </button>
+              <button
+                type="button"
+                className={BOTAO}
+                aria-label="Next step"
+                disabled={posicao === passos.length - 1}
+                onClick={() => irPara(posicao + 1)}
+              >
+                <SkipForward size={18} />
+              </button>
+              <input
+                ref={barra}
+                type="range"
+                min={0}
+                max={1000}
+                defaultValue={0}
+                aria-label="Position in the animation"
+                className="order-first h-8 w-full accent-[var(--accent)] @xl:order-none @xl:h-11 @xl:w-auto @xl:flex-1"
+                onChange={(e) => {
+                  if (!cena.current) return;
+                  setTocando(false);
+                  tempo.current = (Number(e.target.value) / 1000) * cena.current.total;
+                  desenhar();
+                }}
+              />
+              <select
+                aria-label="Speed"
+                defaultValue="1"
+                className={`ml-auto h-11 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--foreground)] ${FOCO}`}
+                onChange={(e) => (velocidade.current = Number(e.target.value))}
+              >
+                <option value="0.5">0.5×</option>
+                <option value="1">1×</option>
+                <option value="2">2×</option>
+              </select>
+            </div>
+          </div>
         </div>
       </div>
     </section>
