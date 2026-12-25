@@ -34,7 +34,7 @@ export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[]
 
     result.sort((a, b) => {
       if (sortBy === "alphabetical") {
-        return a.title.localeCompare(b.title, "pt-BR");
+        return a.title.localeCompare(b.title, "en");
       }
 
       const diff =
@@ -110,9 +110,11 @@ export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[]
                   </p>
                 )}
 
-                {entry.originalAuthor && (
+                {entry.originalAuthor && entry.originalAuthor !== "N/A" && (
                   <p className="theme-copy mt-4 text-xs">
-                    Original by {entry.originalAuthor}
+                    {entry.originalAuthor === "Traditional"
+                      ? "Traditional design"
+                      : `Original by ${entry.originalAuthor}`}
                   </p>
                 )}
 

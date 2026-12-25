@@ -122,7 +122,7 @@ export default function DiagramGallery({ diagrams }: { diagrams: DiagramSummary[
             </div>
             <div className="theme-card-overlay pointer-events-none absolute inset-0 opacity-100 transition" />
             <div className="absolute bottom-0 left-0 p-4">
-              <p className="theme-image-caption-muted text-sm">{item.images.length} images</p>
+              <p className="theme-image-caption-muted text-sm">{item.images.length} {item.images.length === 1 ? "image" : "images"}</p>
               <h3 className="theme-image-caption text-lg font-semibold">{item.title}</h3>
             </div>
           </button>
@@ -142,7 +142,7 @@ export default function DiagramGallery({ diagrams }: { diagrams: DiagramSummary[
               <h4 className="text-lg font-semibold text-zinc-100">{openItem.title}</h4>
               <button
                 type="button"
-                aria-label="Fechar modal"
+                aria-label="Close modal"
                 className="theme-secondary-action rounded-full p-2"
                 onClick={closeModal}
               >
@@ -179,7 +179,7 @@ export default function DiagramGallery({ diagrams }: { diagrams: DiagramSummary[
                 <>
                   <button
                     type="button"
-                    aria-label="Imagem anterior"
+                    aria-label="Previous image"
                     className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/65 p-3 [color:white] shadow-lg hover:bg-black/80"
                     onClick={goPrevious}
                   >
@@ -188,7 +188,7 @@ export default function DiagramGallery({ diagrams }: { diagrams: DiagramSummary[
 
                   <button
                     type="button"
-                    aria-label="Próxima imagem"
+                    aria-label="Next image"
                     className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/65 p-3 [color:white] shadow-lg hover:bg-black/80"
                     onClick={goNext}
                   >

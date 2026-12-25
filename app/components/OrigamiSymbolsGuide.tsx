@@ -56,7 +56,7 @@ const symbols: OrigamiSymbol[] = [
     category: "Basic Folds",
     symbol: "/symbols/g64.svg",
     description:
-      "A basic fold where the paper is folded toward you, forming a V-shaped crease (Valley fold).",
+      "A basic fold where the paper is folded toward you, forming a V-shaped crease.",
     videoUrl: "U8eTpQC4zJw", 
   },
   {
@@ -378,7 +378,7 @@ export default function OrigamiSymbolsGuide() {
                       <h3 className="font-medium">Video demonstration</h3>
                     </div>
                     <p className="mt-2 text-sm leading-6 text-zinc-500">
-                      Add a video URL to this symbol to display a short demonstration inside this modal.
+                      No video demonstration is available for this symbol yet.
                     </p>
                   </div>
                 )}
