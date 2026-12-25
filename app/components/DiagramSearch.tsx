@@ -6,10 +6,11 @@ import Image from "next/image";
 import ViewCount from "./ViewCount";
 import type { DiagramSummary } from "../lib/diagrams";
 
-type SortOption = "recent" | "alphabetical" | "oldest";
+type SortOption = "recent" | "popular" | "alphabetical" | "oldest";
 
 const sortLabels: Record<SortOption, string> = {
-  recent: "most recent",
+  recent: "Most recent",
+  popular: "Most popular",
   alphabetical: "A–Z",
   oldest: "Oldest",
 };
@@ -39,11 +40,16 @@ export default function DiagramSearch({ diagrams }: { diagrams: DiagramSummary[]
       const diff =
         new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
 
+      if (sortBy === "popular") {
+        // Em caso de empate, o mais recente vem primeiro.
+        return (views[b.slug] ?? 0) - (views[a.slug] ?? 0) || -diff;
+      }
+
       return sortBy === "oldest" ? diff : -diff;
     });
 
     return result;
-  }, [query, diagrams, sortBy]);
+  }, [query, diagrams, sortBy, views]);
 
   return (
     <div className="space-y-8">
