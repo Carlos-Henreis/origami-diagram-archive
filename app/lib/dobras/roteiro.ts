@@ -1,3 +1,4 @@
+import { assentarCamadas } from "./assentar";
 import { colapsar, type Vinco } from "./colapsar";
 import { achatar, puxar } from "./compostas";
 import { lerAnimacao } from "./leitor";
@@ -669,8 +670,9 @@ export function montarRoteiro(texto: string): { roteiro: Roteiro | null; problem
   return { roteiro, problemas };
 }
 
-// Arredonda os números para a página ficar mais leve. Cinco casas são menos de
+// Prepara o roteiro para a tela: assenta as camadas e arredonda os números,
+// para a página ficar mais leve. Cinco casas são menos de
 // um centésimo de milímetro numa folha comum.
 export function compactar(roteiro: Roteiro): Roteiro {
-  return JSON.parse(JSON.stringify(roteiro, (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v)));
+  return JSON.parse(JSON.stringify(assentarCamadas(roteiro), (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v)));
 }

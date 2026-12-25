@@ -7,8 +7,6 @@ import {
   DirectionalLight,
   FrontSide,
   Group,
-  LineBasicMaterial,
-  LineSegments,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -29,8 +27,11 @@ import type { Desenho, Quadro, Roteiro } from "../../lib/dobras/roteiro";
 // Desenha o roteiro. O tempo entra de fora, então dá para pausar, voltar e
 // arrastar a barra sem guardar nada aqui.
 
-// Distância entre camadas, só para uma face não piscar por cima da outra.
-const FOLGA = 0.0016;
+// Distância entre camadas: perto da espessura de um papel fino, e o bastante
+// para uma face não piscar por cima da outra.
+const FOLGA = 0.0003;
+// Grossura das linhas, em pixels.
+const LINHA = 1.1;
 const PAUSA = 0.5;
 const DURACAO: Record<Quadro["acao"], number> = {
   vincar: 2.4,
@@ -64,7 +65,6 @@ export function tempos({ quadros }: Roteiro) {
 
 // Posição de um ponto da face, com a altura da camada na direção da normal.
 function posicionar(q: Quadro, e: number) {
-  const alturas = [0, 1].map((k) => Math.max(...q.faces.map((f) => f.camadas[k])) / 2);
   return q.faces.map((f) => {
     const onde = (p: P) => mover(q.movimentos, f.movimento, aplicar(f.m, p), e);
     const [a, b, c] = [f.o[0], soma(f.o[0], [1, 0]), soma(f.o[0], [0, 1])].map(onde);
@@ -74,8 +74,8 @@ function posicionar(q: Quadro, e: number) {
     // No giro do modelo inteiro as faces não se movem entre si.
     const solta = q.acao === "virar" || q.acao === "girar";
     const altura = solta
-      ? (f.camadas[0] - alturas[0]) * f.lados[0]
-      : mistura((f.camadas[0] - alturas[0]) * f.lados[0], (f.camadas[1] - alturas[1]) * f.lados[1], e);
+      ? f.camadas[0] * f.lados[0]
+      : mistura(f.camadas[0] * f.lados[0], f.camadas[1] * f.lados[1], e);
     return (p: P): V => {
       const r = onde(p);
       return [r[0] + n[0] * altura * FOLGA, r[1] + n[1] * altura * FOLGA, r[2] + n[2] * altura * FOLGA];
@@ -87,7 +87,7 @@ function criarMalha(cor: string) {
   const geometria = new BufferGeometry();
   const malha = new Mesh(
     geometria,
-    new MeshLambertMaterial({ color: cor, side: FrontSide, polygonOffset: true, polygonOffsetFactor: 0.1, polygonOffsetUnits: 1 })
+    new MeshLambertMaterial({ color: cor, side: FrontSide, polygonOffset: true, polygonOffsetFactor: 0.01, polygonOffsetUnits: 4 })
   );
   malha.frustumCulled = false;
   return malha;
@@ -149,7 +149,7 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
 
   const modelo = new Group();
   const [frente, verso] = [criarMalha(papel.frente), criarMalha(papel.verso)];
-  const linhas = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ vertexColors: true }));
+  const linhas = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true, side: 2 }));
   linhas.frustumCulled = false;
   const dobra = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: 0xf0521f, depthTest: false, side: 2 }));
   dobra.frustumCulled = false;
@@ -159,7 +159,7 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
   // Desenhos em cima do modelo, um para cada forma do último quadro.
   const quadroDoDesenho = quadros.findIndex((q) => q.desenhos);
   const desenhos = (quadros[quadroDoDesenho]?.desenhos ?? []).map((d) => {
-    const altura = Math.max(...quadros[quadroDoDesenho].faces.map((f) => f.camadas[1])) * 0.5 * FOLGA + 0.003;
+    const altura = Math.max(...quadros[quadroDoDesenho].faces.map((f) => f.camadas[1])) * FOLGA + 0.0008;
     const forma = new Mesh(formar(d), new MeshBasicMaterial({ color: d.cor, side: 2 }));
     forma.position.z = altura;
     modelo.add(forma);
@@ -215,17 +215,6 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
     frente.geometry.computeVertexNormals();
     verso.geometry.computeVertexNormals();
 
-    const pontos: number[] = [];
-    const cores: number[] = [];
-    for (const [lista, cor] of [[q.bordas, corBorda], [q.vincos, corVinco]] as const) {
-      for (const [k, a, b] of lista) {
-        pontos.push(...onde[k](a), ...onde[k](b));
-        cores.push(cor.r, cor.g, cor.b, cor.r, cor.g, cor.b);
-      }
-    }
-    trocar(linhas.geometry, "position", pontos);
-    trocar(linhas.geometry, "color", cores);
-
     // A linha some quando a dobra passa da metade: dali em diante há papel em cima.
     dobra.visible = q.linhas.length > 0 && (q.acao === "vincar" || e < 0.5);
     if (tracejado !== i) {
@@ -250,6 +239,25 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
     const tamanho = antes.tamanho.clone().lerp(agora.tamanho, passagem);
     const aspecto = Math.max(0.2, alvo.clientWidth / Math.max(1, alvo.clientHeight));
     const meiaAltura = Math.max((tamanho.x * 1.15) / aspecto, tamanho.y * 1.15) / 2 + 0.04;
+    // Cada linha é uma tira no plano da própria face. Assim o papel que está na
+    // frente cobre a linha, mesmo com as camadas quase encostadas.
+    const meiaLinha = (LINHA * meiaAltura) / Math.max(1, alvo.clientHeight);
+    const pontos: number[] = [];
+    const cores: number[] = [];
+    for (const [lista, cor] of [[q.vincos, corVinco], [q.bordas, corBorda]] as const) {
+      for (const [k, a, b] of lista) {
+        const t = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const n: P = [(-(b[1] - a[1]) / t) * meiaLinha, ((b[0] - a[0]) / t) * meiaLinha];
+        const c = [soma(a, n), soma(a, n, -1), soma(b, n, -1), soma(b, n)].map(onde[k]);
+        for (const v of [0, 1, 2, 0, 2, 3]) {
+          pontos.push(...c[v]);
+          cores.push(cor.r, cor.g, cor.b);
+        }
+      }
+    }
+    trocar(linhas.geometry, "position", pontos);
+    trocar(linhas.geometry, "color", cores);
+
     const distancia = meiaAltura / Math.tan((14 * Math.PI) / 180) + 0.3;
     camera.aspect = aspecto;
     camera.position.set(
