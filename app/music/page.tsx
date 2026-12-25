@@ -128,7 +128,7 @@ export default function MusicPage() {
       <section className="relative mx-auto max-w-6xl px-6 pb-16">
         <SectionTitle eyebrow="Explore" title="Continue exploring the archive" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Link href="/diagrams" className="theme-card theme-card-interactive rounded-2xl border p-6 transition">
+          <Link href="/" className="theme-card theme-card-interactive rounded-2xl border p-6 transition">
             <h3 className="text-lg font-medium text-zinc-100">Diagram Collection</h3>
             <p className="mt-1 text-sm text-zinc-400">Browse tutorials and diagram remakes.</p>
           </Link>
