@@ -76,8 +76,9 @@ test("boneco: as medidas saem das dobras de referência", () => {
   assert.equal(esquerda.camadas[1], Math.max(...ultimo.faces.map((f) => f.camadas[1])));
 });
 
-test("boneco: durante a dobra as distâncias dentro de cada face não mudam", () => {
-  for (const q of modelo("christmas-origami-snowman").quadros) {
+for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"]) {
+test(`${slug}: durante a dobra as distâncias dentro de cada face não mudam`, () => {
+  for (const q of modelo(slug).quadros) {
     for (const p of [0.1, 0.33, 0.5, 0.72, 0.9]) {
       const t = avanco(q.acao, p);
       for (const f of q.faces) {
@@ -94,8 +95,8 @@ test("boneco: durante a dobra as distâncias dentro de cada face não mudam", ()
   }
 });
 
-test("boneco: durante a dobra o papel não rasga", () => {
-  for (const q of modelo("christmas-origami-snowman").quadros) {
+test(`${slug}: durante a dobra o papel não rasga`, () => {
+  for (const q of modelo(slug).quadros) {
     for (const p of [0.2, 0.5, 0.8]) {
       const t = avanco(q.acao, p);
       // O mesmo ponto da folha precisa estar no mesmo lugar em todas as faces.
@@ -114,6 +115,39 @@ test("boneco: durante a dobra o papel não rasga", () => {
   }
 });
 
+}
+
+test("gato: os dois colapsos têm movimento exato e terminam onde o PDF mostra", () => {
+  const colapsos = modelo("sitting-cat-origami-diagram").quadros.filter((q) => q.acao === "colapsar");
+  assert.equal(colapsos.length, 2);
+  assert.ok(colapsos.every((q) => !q.aproximado));
+  // Passo 8: a aba de cima tem a largura da folha, e o corpo tem a metade.
+  quase(caixa(fim(colapsos[0])), [-0.5, 0.5, -1, 0.5]);
+  // Passo 17: o rabo deita para a direita, com metade da largura do corpo.
+  const m = -(1 - (Math.SQRT2 - 1) * Math.SQRT1_2 / 2) / 2;
+  assert.ok(Math.abs(caixa(fim(colapsos[1]))[2] - m) < 1e-3);
+  assert.ok(caixa(fim(colapsos[1]))[1] > 0.5);
+});
+
+test("gato: a ponta da cabeça dobra para trás e as orelhas continuam em pé", () => {
+  const quadros = modelo("sitting-cat-origami-diagram").quadros;
+  const topo = (q: (typeof quadros)[number]) => caixa(fim(q))[3];
+  const antes = topo(quadros.filter((q) => q.passo === 19).at(-1)!);
+  assert.ok(antes > 0.55);
+  assert.ok(Math.abs(topo(quadros.at(-1)!) - antes) < 1e-6);
+});
+
+test("colapsar: avisa quando os vincos não fecham planos", () => {
+  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram.yaml", "utf8");
+  assert.match(erro(texto.replace("montanhas: [h1, h2]", "montanhas: [h1]")), /passo 7, .*(não fecham planos|não separam)/);
+});
+
+test("colapsar: avisa quando vales e montanhas se atravessam", () => {
+  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram.yaml", "utf8");
+  const trocado = texto.replace("            - c_esq\n", "").replace("montanhas: [h1, h2]", "montanhas: [h1, h2, c_esq]");
+  assert.match(erro(trocado), /passaria por dentro dele mesmo/);
+});
+
 test("boneco: o modelo pronto é simétrico e tem o rosto", () => {
   const ultimo = modelo("christmas-origami-snowman").quadros.at(-1)!;
   const [x0, x1] = caixa(fim(ultimo));
@@ -128,7 +162,13 @@ test("puxar: a ponta volta para o lugar que tinha na folha aberta", () => {
 
 test("achatar: avisa quando o tamanho não fecha", () => {
   const texto = readFileSync("src/content/animations/christmas-origami-snowman.yaml", "utf8");
-  assert.match(erro(texto.replace("[5.5%, 12%]", "[12%, 5.5%]")), /não achata com esse "tamanho"/);
+  assert.match(erro(texto.replace("[5.5%, 12%]", "[20%, 5.5%]")), /não achata com esse "tamanho"/);
+});
+
+test("canto: avisa quando outra parte do papel invade a quina, e um canto menor resolve", () => {
+  const texto = readFileSync("src/content/animations/christmas-origami-snowman.yaml", "utf8").replace("[5.5%, 12%]", "[5%, 12%]");
+  assert.match(erro(texto), /passo 13, .*Diminua o "tamanho"/);
+  assert.deepEqual(montarRoteiro(texto.replace("[4.5%, 8.5%]", "[4%, 8%]")).problemas, []);
 });
 
 test("repetir: precisa de um canto", () => {
@@ -141,6 +181,7 @@ test("repetir: precisa de um canto", () => {
 test("gato: os vincos parciais param no lugar certo", () => {
   const { quadros, paraEm } = modelo("sitting-cat-origami-diagram");
   assert.equal(paraEm, undefined);
+  assert.equal(quadros.at(-1)!.passo, 23);
   const linhas = (passo: number) => quadros.filter((q) => q.passo === passo && q.acao === "vincar").flatMap((q) => q.linhas);
   const ordenar = (s: P[]) => [...s].sort((a, b) => b[1] - a[1]).flat();
   // Passo 4: dos vincos diagonais até a base, nos dois lados.

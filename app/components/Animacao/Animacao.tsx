@@ -15,6 +15,7 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "girar") return "Rotate the model";
   if (acao === "puxar") return "Pull out the flap";
   if (acao === "achatar") return "Open and squash";
+  if (acao === "colapsar") return "Collapse along the creases";
   if (acao === "desenhar") return "Draw the details";
   return "Enlarged view";
 }
@@ -135,6 +136,7 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
           <h3 className="text-lg font-semibold">
             Step {atual.passo}. {titulo(atual)}
             {atual.noOlho && <span className="ml-2 text-sm font-normal text-[var(--accent)]">by eye</span>}
+            {atual.aproximado && <span className="ml-2 text-sm font-normal text-[var(--accent)]">approximate motion</span>}
           </h3>
           {atual.texto && <p className="mt-1 text-[var(--muted)]">{atual.texto}</p>}
         </div>

@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import type { Metadata } from "next";
 import { descrever } from "../lib/dobras/leitor";
-import { montarRoteiro } from "../lib/dobras/roteiro";
+import { compactar, montarRoteiro } from "../lib/dobras/roteiro";
 import Modelos, { type Modelo } from "./Modelos";
 
 // Página de teste do motor de dobras. Não aparece no menu nem no sitemap.
@@ -21,7 +21,7 @@ async function lerModelos(): Promise<Modelo[]> {
       return Promise.all(
         arquivos.map(async (arquivo) => {
           const { roteiro, problemas } = montarRoteiro(await readFile(path.join(caminho, arquivo), "utf8"));
-          return { nome: arquivo.replace(".yaml", ""), roteiro, problemas: problemas.map(descrever) };
+          return { nome: arquivo.replace(".yaml", ""), roteiro: roteiro && compactar(roteiro), problemas: problemas.map(descrever) };
         })
       );
     })

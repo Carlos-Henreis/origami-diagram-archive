@@ -9,6 +9,8 @@ import {
   inversa,
   mesmaMatriz,
   menos,
+  perto,
+  retaPor,
   sobrepoe,
   soma,
   tamanho,
@@ -46,6 +48,10 @@ export type Escolha = {
   destino?: [number, number];
   // Só dobra o papel que cruza a reta entre estes dois pontos, medidos ao longo dela.
   entre?: P;
+  // Numa dobra de canto: a quina e as duas pontas do vinco. O papel que não
+  // chega à quina e está quase todo fora deste triângulo é de outra parte do
+  // modelo, e não dobra.
+  quina?: [P, P, P];
 };
 
 export type Plano = {
@@ -86,7 +92,7 @@ export function trechoNaReta(f: Face, reta: Reta): P | null {
 const comum = (a: P, b: P) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > EPS * 10;
 
 // As duas faces são vizinhas na folha aberta?
-function vizinhas(a: Face, b: Face) {
+export function vizinhas(a: Face, b: Face) {
   return a.o.some((p, i) => {
     const d = menos(a.o[(i + 1) % a.o.length], p);
     const t = tamanho(d);
@@ -115,7 +121,7 @@ export function planejar(
   });
 
   // Ligações: lugares em que o papel atravessa a reta sem estar dobrado nela.
-  const ligacoes: { i: number; j: number; trecho: P; camada: number; ordem: number }[] = [];
+  let ligacoes: { i: number; j: number; trecho: P; camada: number; ordem: number }[] = [];
   partes.forEach((a, i) => {
     const ta = a.move && trechoNaReta(a.move, reta);
     if (!ta) return;
@@ -127,6 +133,34 @@ export function planejar(
       }
     });
   });
+  if (escolha.quina) {
+    const [quina, ...pontas] = escolha.quina;
+    // Área da face dentro do triângulo. O lado do vinco já foi cortado.
+    const dentro = (f: Face) => {
+      let resto: Face | null = f;
+      pontas.forEach((p, i) => {
+        const lado = retaPor(quina, p);
+        resto = resto && dividir(resto, lado)[distancia(lado, pontas[1 - i]) > 0 ? 0 : 1];
+      });
+      return resto ? Math.abs(area((resto as Face).o)) : 0;
+    };
+    const deFora = new Set<number>();
+    const vistos = new Set<number>();
+    partes.forEach((p, i) => {
+      if (!p.move || vistos.has(i)) return;
+      const grupo = new Set([i]);
+      for (const k of grupo) partes.forEach((q, j) => q.move && vizinhas(partes[k].move!, q.move) && grupo.add(j));
+      const papel = [...grupo].map((k) => partes[k].move!);
+      const chega = papel.some((f) => lugar(f).some((q) => perto(q, quina)));
+      const total = papel.reduce((s, f) => s + Math.abs(area(f.o)), 0);
+      const sai = papel.reduce((s, f) => s + dentro(f), 0) < total / 2;
+      for (const k of grupo) {
+        vistos.add(k);
+        if (!chega && sai) deFora.add(k);
+      }
+    });
+    ligacoes = ligacoes.filter((l) => !deFora.has(l.i));
+  }
   if (!ligacoes.length) throw new ErroDobra("a dobra não passa pelo papel");
 
   for (const l of ligacoes) {
@@ -181,7 +215,10 @@ export function planejar(
     const tampa = plano.ficam.some((f) =>
       plano.movem.some((g) => f.camada > g.camada && sobrepoe(lugar(f), lugar(g)))
     );
-    if (tampa) throw new ErroDobra("dobra impossível: há papel na frente da aba que se move");
+    if (tampa) {
+      const dica = escolha.quina ? '. Diminua o "tamanho" do canto' : "";
+      throw new ErroDobra(`dobra impossível: há papel na frente da aba que se move${dica}`);
+    }
   }
 
   for (const l of sementes) {
@@ -217,7 +254,7 @@ export function dobrar(plano: Plano, escolha: Escolha, movimento: number): Face[
     [alto, baixo] = [pilha[i - 1], pilha[j - 1]];
   } else if (tipo === "vale") {
     baixo = Math.max(...embaixo, ...donos);
-  } else if (escolha.camadas === "todas") {
+  } else if (escolha.camadas === "todas" && !escolha.quina) {
     alto = Math.min(...embaixo, ...donos);
   } else {
     alto = Math.min(...donos);

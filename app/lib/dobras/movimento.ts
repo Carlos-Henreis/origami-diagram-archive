@@ -31,6 +31,13 @@ export function mover(movimentos: Quadro["movimentos"], i: number | undefined, [
     const origem: V = [b[0], b[1], 0];
     return origem.map((o, j) => o + s * (pu[j] - o) + r * (pk[j] - o)) as V;
   }
+  if (mov.tipo === "chaves") {
+    // Entre dois momentos calculados, vai em linha reta.
+    const k = Math.min(mov.chaves.length - 1.000001, Math.max(0, t) * (mov.chaves.length - 1));
+    const [a, b, f] = [mov.chaves[Math.floor(k)], mov.chaves[Math.floor(k) + 1], k % 1];
+    const m = a.map((v, j) => v + (b[j] - v) * f);
+    return [0, 1, 2].map((l) => m[l * 4] * x + m[l * 4 + 1] * y + m[l * 4 + 3]) as V;
+  }
   if (mov.tipo === "recuo") {
     const k = mov.largura * (1 - Math.cos(t * Math.PI));
     return [x + mov.n[0] * k, y + mov.n[1] * k, -mov.largura * Math.sin(t * Math.PI)];
