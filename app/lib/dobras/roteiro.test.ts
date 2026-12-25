@@ -129,6 +129,19 @@ test("gato: os dois colapsos têm movimento exato e terminam onde o PDF mostra",
   assert.ok(caixa(fim(colapsos[1]))[1] > 0.5);
 });
 
+test("gato: a última dobra, no queixo, ganha contorno", () => {
+  const ultimo = modelo("sitting-cat-origami-diagram").quadros.at(-1)!;
+  const [a, b] = ultimo.linhas[0];
+  const noVinco = ultimo.contornos.map((lista) =>
+    lista.filter(([i, p, q]) => {
+      const [u, v] = [p, q].map((x) => mover(ultimo.movimentos, ultimo.faces[i].movimento, aplicar(ultimo.faces[i].m, x), 1));
+      return [u, v].every((x) => Math.abs(x[1] - a[1]) < 1e-6 && Math.abs(x[0]) <= Math.max(Math.abs(a[0]), Math.abs(b[0])) + 1e-6);
+    }).length
+  );
+  assert.equal(noVinco[0], 0);
+  assert.ok(noVinco[1] > 0);
+});
+
 test("gato: a ponta da cabeça dobra para trás e as orelhas continuam em pé", () => {
   const quadros = modelo("sitting-cat-origami-diagram").quadros;
   const topo = (q: (typeof quadros)[number]) => caixa(fim(q))[3];

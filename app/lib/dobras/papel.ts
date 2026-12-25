@@ -91,21 +91,24 @@ export function trechoNaReta(f: Face, reta: Reta): P | null {
 
 const comum = (a: P, b: P) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > EPS * 10;
 
-// As duas faces são vizinhas na folha aberta?
-export function vizinhas(a: Face, b: Face) {
-  return a.o.some((p, i) => {
+// O trecho em que as duas faces se encostam na folha aberta.
+export function fronteira(a: Face, b: Face): Segmento | null {
+  for (const [i, p] of a.o.entries()) {
     const d = menos(a.o[(i + 1) % a.o.length], p);
     const t = tamanho(d);
-    if (t < EPS) return false;
+    if (t < EPS) continue;
     const reta: Reta = { p, d: [d[0] / t, d[1] / t] };
-    return b.o.some((q, j) => {
+    for (const [j, q] of b.o.entries()) {
       const r = b.o[(j + 1) % b.o.length];
-      if (Math.abs(distancia(reta, q)) > EPS * 10 || Math.abs(distancia(reta, r)) > EPS * 10) return false;
-      const [s, u] = [aoLongo(reta, q), aoLongo(reta, r)];
-      return comum([0, t], [Math.min(s, u), Math.max(s, u)]);
-    });
-  });
+      if (Math.abs(distancia(reta, q)) > EPS * 10 || Math.abs(distancia(reta, r)) > EPS * 10) continue;
+      const [s, u] = [aoLongo(reta, q), aoLongo(reta, r)].sort((x, y) => x - y);
+      if (comum([0, t], [s, u])) return [soma(p, reta.d, Math.max(0, s)), soma(p, reta.d, Math.min(t, u))];
+    }
+  }
+  return null;
 }
+
+export const vizinhas = (a: Face, b: Face) => fronteira(a, b) !== null;
 
 // Escolhe o que se move numa dobra e confere se ela é possível.
 export function planejar(

@@ -244,7 +244,7 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
     const meiaLinha = (LINHA * meiaAltura) / Math.max(1, alvo.clientHeight);
     const pontos: number[] = [];
     const cores: number[] = [];
-    for (const [lista, cor] of [[q.vincos, corVinco], [q.bordas, corBorda]] as const) {
+    for (const [lista, cor] of [[q.vincos, corVinco], [q.bordas, corBorda], [q.contornos[e < 0.5 ? 0 : 1], corBorda]] as const) {
       for (const [k, a, b] of lista) {
         const t = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const n: P = [(-(b[1] - a[1]) / t) * meiaLinha, ((b[0] - a[0]) / t) * meiaLinha];

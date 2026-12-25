@@ -3,7 +3,7 @@ import { colapsar, type Vinco } from "./colapsar";
 import { achatar, puxar } from "./compostas";
 import { lerAnimacao } from "./leitor";
 import { Lugares, contorno, type Lugar } from "./lugares";
-import { ErroDobra, dobrar, lugar, numerar, planejar, pregar, type Escolha, type Face, type Plano } from "./papel";
+import { ErroDobra, dobrar, fronteira, lugar, numerar, planejar, pregar, type Escolha, type Face, type Plano } from "./papel";
 import {
   EPS,
   IDENTIDADE,
@@ -18,6 +18,7 @@ import {
   lado,
   meio,
   menos,
+  mesmaMatriz,
   normal,
   perto,
   recortar,
@@ -72,6 +73,8 @@ export type Quadro = {
   // Bordas e vincos já feitos, por face, na folha aberta.
   bordas: [number, P, P][];
   vincos: [number, P, P][];
+  // Beiradas em que o papel está dobrado, no começo e no fim do movimento.
+  contornos: [[number, P, P][], [number, P, P][]];
   // A linha que está sendo dobrada, no lugar em que está.
   linhas: Segmento[];
   // Passo repetido: a tela pode ir mais rápido.
@@ -165,6 +168,15 @@ class Montador {
           return r ? [[i, r[0], r[1]]] : [];
         })
       );
+    const contornos: Quadro["contornos"] = [[], []];
+    faces.forEach((a, i) => {
+      for (let j = i + 1; j < faces.length; j++) {
+        const b = faces[j];
+        const dobradas = [!mesmaMatriz(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), !mesmaMatriz(a.m, b.m)];
+        const s = dobradas.includes(true) && fronteira(a, b);
+        if (s) dobradas.forEach((d, k) => d && contornos[k].push([i, ...s], [j, ...s]));
+      }
+    });
     this.quadros.push({
       passo: this.passo,
       texto: this.texto,
@@ -186,6 +198,7 @@ class Montador {
       }),
       bordas: desenhar(this.bordas),
       vincos: desenhar(this.vincos),
+      contornos,
     });
   }
 
