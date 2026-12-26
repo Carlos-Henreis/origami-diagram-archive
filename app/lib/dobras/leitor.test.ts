@@ -116,7 +116,7 @@ montagem:
         - juntar: { peca: ${copia}, em: a, centro_com: centro }`;
   assert.deepEqual(erros(cruz("unidade", "b")), []);
   assert.match(erros(cruz("unidad", "b"))[0], /não encontrei a peça "unidad"/);
-  assert.match(erros(cruz("unidade", "c"))[0], /passo 21, .*não encontrei a cópia "c"/);
+  assert.match(erros(cruz("unidade", "c"))[0], /passo 21, .*não encontrei a peça "c"/);
 });
 
 test("arquivo vazio ou quebrado não derruba o leitor", () => {

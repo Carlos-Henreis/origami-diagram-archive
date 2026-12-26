@@ -16,6 +16,11 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "girar") return "Rotate the model";
   if (acao === "puxar") return "Pull out the flap";
   if (acao === "achatar") return "Open and squash";
+  if (acao === "cortar") return "Cut along the line";
+  if (acao === "juntar") return "Place one piece on the other";
+  if (acao === "encaixar") return "Tuck into the pocket";
+  if (acao === "virarPeca") return "Turn one piece over";
+  if (acao === "girarPeca") return "Rotate one piece";
   if (acao === "reversa") return "Inside reverse fold";
   if (acao === "colapsar") return "Collapse along the creases";
   if (acao === "desenhar") return "Draw the details";

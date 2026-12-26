@@ -36,7 +36,7 @@ const ABERTURA = (50 * Math.PI) / 180;
 const vetor = (v: V, w: V): V => [v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]];
 
 // Leva "b" a "b" e as direções u e v do plano a u3 e v3 no espaço.
-function levar(b: P, u: P, v: P, u3: V, v3: V): Mapa {
+export function levar(b: P, u: P, v: P, u3: V, v3: V): Mapa {
   const det = u[0] * v[1] - u[1] * v[0];
   const cx = u3.map((x, i) => (x * v[1] - v3[i] * u[1]) / det) as V;
   const cy = u3.map((x, i) => (v3[i] * u[0] - x * v[0]) / det) as V;

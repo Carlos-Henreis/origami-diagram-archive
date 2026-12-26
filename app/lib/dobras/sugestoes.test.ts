@@ -77,3 +77,11 @@ test("acha as linhas de cada passo", () => {
     { n: 2, de: 8, ate: 9 },
   ]);
 });
+
+test("sugere as peças, os bolsos e o eixo depois do corte", () => {
+  const corte = "      - cortar: { linha: d1, pecas: [a, b] }\n";
+  assert.deepEqual(em(corte + "      - virar: { peca: | }"), ["a", "b"]);
+  assert.deepEqual(em(corte + "      - virar: { peca: a, eixo: | }"), ["horizontal", "vertical"]);
+  assert.deepEqual(em(corte + "      - juntar: { peca: a, em: | }"), ["a", "b"]);
+  assert.deepEqual(em(corte + "      - encaixar: { bolso: | }"), ["aba_topo"]);
+});

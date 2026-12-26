@@ -1,0 +1,44 @@
+# Shuriken de duas peças. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#f2efe6", verso: "#2f7fc1" }
+cena: { fundo: "#26282e" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.direita, ate: borda.esquerda, nome: meio }
+  - n: 2
+    texto: Cut or tear along the crease to make two rectangles.
+    fazer:
+      - cortar: { linha: meio, pecas: [a, b] }
+      - virar: { peca: b, eixo: horizontal }
+  - n: 3
+    fazer:
+      - dobrar: { peca: a, levar: meio, ate: borda.esquerda, camadas: todas, nome: lombada_esq, espelhar: sim }
+  - n: 4
+    fazer:
+      - dobrar: { peca: a, levar: borda.topo, ate: borda.esquerda, mover: lombada_esq.cima, camadas: todas, nome: topo_esq, espelhar: sim }
+      - dobrar: { peca: a, linha: { por: lombada_esq.baixo, angulo: 135 }, mover: canto.inf_esq, camadas: todas, nome: base_esq, espelhar: sim }
+  - n: 5
+    fazer:
+      - dobrar: { peca: a, linha: { por: topo_esq.dir, angulo: 45 }, mover: canto.sup_esq, camadas: todas, nome: bolso_cima_esq, espelhar: sim }
+      - dobrar: { peca: a, linha: { por: base_esq.esq, angulo: 45 }, mover: lombada_esq.baixo, camadas: todas, trecho: [base_esq.esq, bolso_cima_esq.baixo], nome: bolso_baixo_esq, espelhar: sim }
+  - n: 6
+    fazer:
+      - virar: { peca: a, eixo: horizontal }
+  - n: 7
+    texto: They should form a cross.
+    fazer:
+      - girar: { peca: a, angulo: 45 }
+      - girar: { peca: b, angulo: -45 }
+      - juntar: { peca: b, em: a }
+  - n: 8
+    texto: Tuck them into the pocket.
+    fazer:
+      - encaixar: { peca: a, linha: { por: topo_esq.dir, angulo: 45 }, mover: canto.sup_esq, camadas: todas, bolso: bolso_baixo_dir }
+      - encaixar: { peca: a, linha: { por: base_esq.esq, angulo: 45 }, mover: lombada_esq.baixo, camadas: todas, bolso: bolso_cima_dir }
+  - n: 9
+    fazer:
+      - virar: horizontal
+  - n: 10
+    fazer:
+      - encaixar: { peca: b, linha: { por: topo_dir.esq, angulo: 45 }, mover: canto.sup_dir, camadas: todas, bolso: bolso_cima_esq }
+      - encaixar: { peca: b, linha: { por: base_dir.dir, angulo: 45 }, mover: lombada_dir.baixo, camadas: todas, bolso: bolso_baixo_esq }
