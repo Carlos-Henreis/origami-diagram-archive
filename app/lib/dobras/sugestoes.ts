@@ -66,7 +66,7 @@ const DETALHES: Record<string, string> = {
   peca: "em qual peça mexer",
   pecas: "nomes das duas partes",
   sopro: "por onde soprar",
-  quanto: "até onde encher",
+  quanto: "até onde ir",
   parados: "abas que não enchem",
   bolso: "a aba que cobre a ponta",
 };

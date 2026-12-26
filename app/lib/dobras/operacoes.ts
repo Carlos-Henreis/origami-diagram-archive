@@ -3,7 +3,7 @@
 // Campos de cada operação. As que estão com "null" ainda não têm os campos
 // definidos na especificação: o leitor as reconhece, mas não confere o conteúdo.
 export const CAMPOS: Record<string, string[] | null> = {
-  vincar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "trecho", "espelhar", "peca", "nome"],
+  vincar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "quanto", "trecho", "espelhar", "peca", "nome"],
   dobrar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "aba", "destino", "trecho", "espelhar", "peca", "nome"],
   prega: ["encostar_em", "tamanho", "por_cima", "camadas", "nome"],
   virar: ["peca", "eixo"],

@@ -52,6 +52,8 @@ export type Escolha = {
   // Só dobra esta peça.
   peca?: string;
   destino?: [number, number];
+  // O papel dobra só um pouco e volta, então não muda de camada.
+  volta?: boolean;
   // Só dobra o papel que cruza a reta entre estes dois pontos, medidos ao longo dela.
   entre?: P;
   // Numa dobra de canto: a quina e as duas pontas do vinco. O papel que não
@@ -204,7 +206,17 @@ export function planejar(
   else {
     const livres = new Set(sementes);
     const fila = [...movem];
-    while (fila.length) {
+    // Papel solto, guardado entre as camadas que se movem, vai junto com elas.
+    const cobre = (k: number, lado: 1 | -1) =>
+      [...movem].some((i) => (faces[i].camada - faces[k].camada) * lado > 0 && sobrepoe(lugar(partes[i].move!), lugar(partes[k].move!)));
+    const guardar = () => {
+      const k = partes.findIndex((p, k) => p.move && !movem.has(k) && !ligacoes.some((l) => l.i === k) && cobre(k, 1) && cobre(k, -1));
+      if (k < 0) return false;
+      movem.add(k);
+      fila.push(k);
+      return true;
+    };
+    while (fila.length || guardar()) {
       const i = fila.pop()!;
       partes.forEach((p, k) => {
         if (!p.move || movem.has(k) || !presas(partes[i].move!, p.move)) return;
@@ -257,6 +269,7 @@ export function dobrar(plano: Plano, escolha: Escolha, movimento: number): Face[
     inicio: f.inicio ?? { m: f.m, camada: f.camada },
     movimento,
   }));
+  if (escolha.volta) return [...ficam, ...novas];
   const pousos = novas.map(lugar);
   const embaixo = ficam.filter((f) => pousos.some((p) => sobrepoe(p, lugar(f)))).map((f) => f.camada);
   // As faces do outro lado do vinco também servem de apoio.

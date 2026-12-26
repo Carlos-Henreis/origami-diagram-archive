@@ -321,11 +321,11 @@ class Leitor {
         }));
       }
     }
+    if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
+      this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
+    }
     if (operacao === "inflar") {
       if (campos.sopro !== undefined) this.referencia(campos.sopro, [...aqui, "sopro"], "ponto");
-      if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
-        this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
-      }
       if (campos.parados !== undefined) this.lista(campos.parados, [...aqui, "parados"], (v, c) => this.referencia(v, c, "linha"));
     }
     if (operacao === "marcar") {

@@ -74,6 +74,8 @@ export type Quadro = {
   noOlho: boolean;
   // As abas da frente levantam, e o papel de trás passa por baixo delas.
   porBaixo?: boolean;
+  // Um vinco que só dobra um pouco e volta: nada muda de camada nem de lado.
+  parcial?: boolean;
   // O papel estica um pouco no caminho, mas termina no lugar certo.
   aproximado?: boolean;
   faces: FaceRoteiro[];
@@ -83,6 +85,9 @@ export type Quadro = {
   vincos: [number, P, P][];
   // Beiradas em que o papel está dobrado, no começo e no fim do movimento.
   contornos: [[number, P, P][], [number, P, P][]];
+  // Faces vizinhas que estão retas uma com a outra, no começo e no fim. Só
+  // "assentar" usa, e a tela não recebe.
+  planas?: [[number, number][], [number, number][]];
   // Onde o papel curva: a face, a vizinha e a beirada em que elas se emendam.
   emendas?: [number, number, P, P][];
   // A linha que está sendo dobrada, no lugar em que está.
@@ -213,12 +218,17 @@ class Montador {
         })
       );
     const contornos: Quadro["contornos"] = [[], []];
+    const planas: NonNullable<Quadro["planas"]> = [[], []];
     faces.forEach((a, i) => {
       for (let j = i + 1; j < faces.length; j++) {
         const b = faces[j];
         const dobradas = [!mesmaMatriz(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), !mesmaMatriz(a.m, b.m)];
-        const s = dobradas.includes(true) && fronteira(a, b);
-        if (s) dobradas.forEach((d, k) => d && contornos[k].push([i, ...s], [j, ...s]));
+        const s = fronteira(a, b);
+        if (!s) continue;
+        dobradas.forEach((d, k) => {
+          if (d) contornos[k].push([i, ...s], [j, ...s]);
+          else planas[k].push([i, j]);
+        });
       }
     });
     this.quadros.push({
@@ -236,13 +246,14 @@ class Montador {
           o: f.o,
           m: inicio.m,
           camadas: [inicio.camada, f.camada],
-          lados: [lado(inicio.m), lado(f.m)],
+          lados: [lado(inicio.m), lado(extra.parcial ? inicio.m : f.m)],
           movimento: f.movimento,
         };
       }),
       bordas: desenhar(this.bordas),
       vincos: desenhar(this.vincos),
-      contornos,
+      contornos: extra.parcial ? [contornos[0], contornos[0]] : contornos,
+      planas,
     });
   }
 
@@ -424,7 +435,9 @@ class Montador {
       aba: campos.aba as string | undefined,
       peca: this.peca,
       destino: destino ? [Number(destino[1]), Number(destino[2])] : undefined,
+      volta: campos.quanto === undefined ? undefined : true,
     };
+    const quanto = campos.quanto === undefined ? undefined : parseFloat(String(campos.quanto)) / 100;
     const nome = this.repetindo ? undefined : (campos.nome as string | undefined);
     const uma = this.onde(campos);
     // Com "trecho", o papel que cruza a mesma reta mais adiante fica parado.
@@ -450,12 +463,14 @@ class Montador {
         a: reta.p,
         n: soma([0, 0], normal(reta.d), sentido),
         z: tipo === "vale" ? 1 : -1,
+        curva: quanto === undefined ? undefined : [[0, 0], [1, quanto]],
       }));
       const passagem = deTras && operacao === "dobrar" && tipo === "vale" ? abrirPassagem(espera.faces, movimentos) : null;
       this.quadro(operacao, passagem?.faces ?? espera.faces, {
         tipo,
         noOlho: campos.tamanho !== undefined,
         porBaixo: passagem ? true : undefined,
+        parcial: escolha.volta,
         movimentos: passagem?.movimentos ?? movimentos,
         linhas: espera.planos.flatMap((p) => juntar(p.vinco)),
       });

@@ -66,3 +66,15 @@ passos:
     texto: Fold the beak approximately as shown.
     fazer:
       - dobrar: { linha: { por: { em: meio, a: 85% }, angulo: 0 }, mover: bico.ponta, aba: bico, nome: ponta_bico }
+  - n: 17
+    texto: Fold the upper flap upward and the lower flap downward.
+    fazer:
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: f1.cima, camadas: 3, nome: costas }
+      - virar: horizontal
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: o2.ponta, camadas: 2, nome: pes }
+      - girar: { angulo: 90 }
+  - n: 18
+    texto: Make mountain folds on both sides to shape the head.
+    fazer:
+      - vincar: { linha: { por: f1.ponta, angulo: 67.5 }, mover: ponta_bico.ponta, tipo: montanha, camadas: todas, quanto: 35%, nome: cabeca }
+      - vincar: { linha: cabeca, mover: ponta_bico.ponta, tipo: vale, camadas: todas, quanto: 35% }

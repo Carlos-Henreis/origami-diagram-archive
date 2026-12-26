@@ -8,14 +8,14 @@ import type { Roteiro } from "./roteiro";
 export function assentarCamadas(roteiro: Roteiro): Roteiro {
   return {
     ...roteiro,
-    quadros: roteiro.quadros.map((q) => {
+    quadros: roteiro.quadros.map(({ planas, ...q }) => {
       if (q.malha) return q;
-      const [antes, depois] = [0, 1].map((k) => {
+      const [antes, depois] = [0, q.parcial ? 0 : 1].map((k) => {
         const lugares = q.faces.map((f) => f.o.map((p): P => {
           const [x, y] = mover(q.movimentos, f.movimento, aplicar(f.m, p), k);
           return [x, y];
         }));
-        return alturas(q.faces.map((f) => f.camadas[k]), lugares);
+        return emendar(q.faces.map((f) => f.camadas[k]), lugares, planas?.[k] ?? []);
       });
       return { ...q, faces: q.faces.map((f, i) => ({ ...f, camadas: [antes[i], depois[i]] as [number, number] })) };
     }),
@@ -47,4 +47,79 @@ export function alturas(camadas: number[], lugares: P[][]): number[] {
   for (let i = base + 1; i < ordem.length; i++) assentarFace(i, 1);
   for (let i = base - 1; i >= 0; i--) assentarFace(i, -1);
   return camadas.map((c) => altura.get(ordem.indexOf(c))!);
+}
+
+// Uma folha reta pode ter cada metade numa pilha diferente. As duas metades
+// ficam na mesma altura, e a pilha mais fina se abre para acompanhar a outra.
+export function emendar(camadas: number[], lugares: P[][], planas: [number, number][]): number[] {
+  const soltas = alturas(camadas, lugares);
+  if (planas.every(([i, j]) => soltas[i] === soltas[j])) return soltas;
+
+  const grupo = lugares.map((_, i) => i);
+  const encosta = lugares.map((a, i) => lugares.map((b, j) => camadas[i] < camadas[j] && sobrepoe(a, b)));
+  // Quem está em cima de cada grupo.
+  const acima = () => {
+    const mapa = new Map([...new Set(grupo)].map((g) => [g, new Set<number>()]));
+    encosta.forEach((linha, i) => linha.forEach((sim, j) => sim && mapa.get(grupo[i])!.add(grupo[j])));
+    return mapa;
+  };
+  const chega = (de: number, ate: number, mapa: Map<number, Set<number>>) => {
+    const vistos = new Set([de]);
+    for (const g of vistos) for (const h of mapa.get(g)!) vistos.add(h);
+    return vistos.has(ate);
+  };
+  for (const [i, j] of planas) {
+    const [a, b] = [grupo[i], grupo[j]];
+    const mapa = acima();
+    // Se há papel entre as duas, elas não podem ficar na mesma altura.
+    if (a === b || chega(a, b, mapa) || chega(b, a, mapa)) continue;
+    grupo.forEach((g, k) => g === b && (grupo[k] = a));
+  }
+
+  const mapa = acima();
+  const abaixo = new Map([...mapa.keys()].map((g) => [g, [...mapa.keys()].filter((h) => mapa.get(h)!.has(g))]));
+  // De baixo para cima: cada grupo só depois dos que estão embaixo dele.
+  const fila: number[] = [];
+  while (fila.length < mapa.size) fila.push([...mapa.keys()].find((g) => !fila.includes(g) && abaixo.get(g)!.every((h) => fila.includes(h)))!);
+
+  // A maior folha é a base. O que está ligado a ela conta para cima ou para baixo.
+  const tamanho = (g: number) => lugares.reduce((t, f, i) => t + (grupo[i] === g ? Math.abs(area(f)) : 0), 0);
+  const base = [...new Set(grupo.filter((_, i) => soltas[i] === 0))].reduce((x, y) => (tamanho(y) > tamanho(x) ? y : x));
+  const altura = new Map([[base, 0]]);
+  const contar = (lista: number[], vizinhos: (g: number) => number[], lado: 1 | -1) => {
+    for (const g of lista) {
+      const perto = vizinhos(g).filter((h) => h === base || (altura.has(h) && altura.get(h)! * lado > 0));
+      if (g !== base && perto.length) altura.set(g, lado * (1 + Math.max(...perto.map((h) => altura.get(h)! * lado))));
+    }
+  };
+  contar(fila, (g) => abaixo.get(g)!, 1);
+  contar([...fila].reverse(), (g) => [...mapa.get(g)!], -1);
+  // O resto encosta no que já está embaixo dele, e empurra o que está em cima.
+  for (const g of fila) {
+    const piso = Math.max(...abaixo.get(g)!.map((h) => altura.get(h)! + 1));
+    altura.set(g, Math.max(altura.get(g) ?? (piso === -Infinity ? 0 : piso), piso));
+  }
+  // Entre duas folhas emendadas pode sobrar um vão. As camadas que estão dentro
+  // dele se espalham por igual.
+  const presas = new Set(planas.filter(([i, j]) => soltas[i] !== soltas[j]).flatMap(([i, j]) => [grupo[i], grupo[j]]));
+  const caminho = (lista: number[], vizinhos: (g: number) => number[], extremo: (...n: number[]) => number) => {
+    const passos = new Map<number, { conta: number; ponta: number }>();
+    for (const g of lista) {
+      const antes = vizinhos(g).flatMap((h) => passos.get(h) ?? []);
+      if (presas.has(g)) antes.push({ conta: -1, ponta: altura.get(g)! });
+      if (antes.length) passos.set(g, { conta: 1 + Math.max(...antes.map((x) => x.conta)), ponta: extremo(...antes.map((x) => x.ponta)) });
+    }
+    return passos;
+  };
+  const deBaixo = caminho(fila, (g) => abaixo.get(g)!, Math.min);
+  const deCima = caminho([...fila].reverse(), (g) => [...mapa.get(g)!], Math.max);
+  const juntas = grupo.map((g) => altura.get(g)!);
+  const abertas = grupo.map((g) => {
+    const [a, b] = [deBaixo.get(g), deCima.get(g)];
+    if (presas.has(g) || !a || !b) return altura.get(g)!;
+    return a.ponta + ((b.ponta - a.ponta) * a.conta) / (a.conta + b.conta);
+  });
+  // Espalhar não pode apertar duas camadas que se encostam.
+  const cabe = encosta.every((linha, i) => linha.every((sim, j) => !sim || abertas[j] - abertas[i] > 1 - 1e-9));
+  return cabe ? abertas : juntas;
 }
