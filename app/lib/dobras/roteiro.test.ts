@@ -129,6 +129,14 @@ test("gato: os dois colapsos têm movimento exato e terminam onde o PDF mostra",
   assert.ok(caixa(fim(colapsos[1]))[1] > 0.5);
 });
 
+test("erro numa dobra: devolve os passos antes dela", () => {
+  const texto = readFileSync("src/content/animations/sitting-cat-origami-diagram/animation.yaml", "utf8");
+  const { roteiro, parcial, problemas } = montarRoteiro(texto.replace("ate: eixo, camadas: 4", "ate: eixo, camadas: 40"));
+  assert.equal(roteiro, null);
+  assert.equal(problemas[0].passo, 8);
+  assert.equal(parcial!.quadros.at(-1)!.passo, 7);
+});
+
 test("gato: a última dobra, no queixo, ganha contorno", () => {
   const ultimo = modelo("sitting-cat-origami-diagram").quadros.at(-1)!;
   const [a, b] = ultimo.linhas[0];

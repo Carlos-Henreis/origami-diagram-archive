@@ -133,7 +133,10 @@ function formar(d: Desenho) {
   return new TubeGeometry(new QuadraticBezierCurve3(a, b, c), 24, d.espessura / 2, 8);
 }
 
-export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
+// De onde se olha. Fica fora da cena para sobreviver a uma troca de roteiro.
+export type Olhar = { guinada: number; inclinacao: number };
+
+export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
   const { quadros, papel } = roteiro;
   const { inicios, total } = tempos(roteiro);
   const desenhista = new WebGLRenderer({ antialias: true, alpha: true });
@@ -188,7 +191,6 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
     };
   });
 
-  let [guinada, inclinacao] = [-0.3, 0.3];
   let tracejado = -1;
   const [corBorda, corVinco] = [new Color("#20242a"), new Color("#98a0a6")];
 
@@ -233,6 +235,7 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
       q.acao === "girar" ? (-e * (q.angulo ?? 0) * Math.PI) / 180 : 0
     );
 
+    const { guinada, inclinacao } = olhar;
     const passagem = suave(limitar(p * 4));
     const [antes, agora] = [caixas[Math.max(0, i - 1)], caixas[i]];
     const centro = antes.centro.clone().lerp(agora.centro, passagem);
@@ -271,17 +274,32 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
     return i;
   }
 
+  // Onde um instante cai: o passo e quanto dele já passou.
+  function achar(tempo: number) {
+    const { passo } = inicios.findLast((x) => x.inicio <= tempo) ?? inicios[0];
+    return { passo, dentro: tempo - inicios.find((x) => x.passo === passo)!.inicio };
+  }
+
+  // O mesmo ponto neste roteiro. Se o passo sumiu, fica no fim do anterior.
+  function voltar({ passo, dentro }: { passo: number; dentro: number }) {
+    const depois = inicios.find((x) => x.passo > passo)?.inicio ?? total + 0.001;
+    const inicio = inicios.find((x) => x.passo === passo)?.inicio;
+    return Math.max(0, inicio === undefined ? depois - 0.001 : Math.min(inicio + dentro, depois - 0.001));
+  }
+
   return {
     total,
     inicios,
+    achar,
+    voltar,
     desenhar,
     ajustar() {
       desenhista.setPixelRatio(Math.min(2, window.devicePixelRatio));
       desenhista.setSize(alvo.clientWidth, alvo.clientHeight, false);
     },
     girar(dx: number, dy: number) {
-      guinada -= dx * 0.008;
-      inclinacao = Math.max(-1.3, Math.min(1.3, inclinacao + dy * 0.006));
+      olhar.guinada -= dx * 0.008;
+      olhar.inclinacao = Math.max(-1.3, Math.min(1.3, olhar.inclinacao + dy * 0.006));
     },
     descartar() {
       for (const o of [frente, verso, linhas, dobra, ...desenhos]) {
@@ -289,6 +307,8 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro) {
         (o.material as MeshBasicMaterial).dispose();
       }
       desenhista.dispose();
+      // O navegador limita quantas telas 3D existem ao mesmo tempo.
+      desenhista.forceContextLoss();
       desenhista.domElement.remove();
     },
   };

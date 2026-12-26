@@ -34,6 +34,9 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
   const tempo = useRef(0);
   const velocidade = useRef(1);
   const arrasto = useRef<[number, number] | null>(null);
+  const olhar = useRef({ guinada: -0.3, inclinacao: 0.3 });
+  // Onde a animação estava quando o roteiro mudou, como acontece no /origami-cad.
+  const lugar = useRef<ReturnType<Cena["achar"]> | null>(null);
   const [indice, setIndice] = useState(0);
   const [tocando, setTocando] = useState(false);
   const [estado, setEstado] = useState<"carregando" | "pronta" | "falhou">("carregando");
@@ -66,23 +69,25 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
     if (!alvo || !vista) return;
     let vivo = true;
     let observador: ResizeObserver | undefined;
-    tempo.current = 0;
     import("./cena")
       .then(({ criarCena }) => {
         if (!vivo) return;
-        cena.current = criarCena(alvo, roteiro);
+        cena.current = criarCena(alvo, roteiro, olhar.current);
+        const primeira = lugar.current === null;
+        tempo.current = lugar.current ? cena.current.voltar(lugar.current) : 0;
         observador = new ResizeObserver(() => {
           cena.current?.ajustar();
           desenhar();
         });
         observador.observe(alvo);
         setEstado("pronta");
-        setTocando(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        if (primeira) setTocando(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
       })
       .catch(() => vivo && setEstado("falhou"));
     return () => {
       vivo = false;
       observador?.disconnect();
+      if (cena.current) lugar.current = cena.current.achar(tempo.current);
       cena.current?.descartar();
       cena.current = null;
     };
@@ -108,7 +113,8 @@ export default function Animacao({ roteiro }: { roteiro: Roteiro }) {
   }, [tocando, desenhar]);
 
   const passos = [...new Set(quadros.map((q) => q.passo))];
-  const atual = quadros[indice];
+  // Um roteiro novo pode ser mais curto que o anterior.
+  const atual = quadros[Math.min(indice, quadros.length - 1)];
   const posicao = passos.indexOf(atual.passo);
 
   // O passo atual fica no meio do trilho. Rola só o trilho, nunca a página.
