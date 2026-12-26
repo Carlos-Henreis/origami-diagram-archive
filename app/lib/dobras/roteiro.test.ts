@@ -662,3 +662,40 @@ test("kabuto: a aba das costas entra no capacete, e o branco não aparece por tr
   // Fica logo atrás da folha das costas, que é a da frente com o modelo virado.
   assert.ok(aba.every((f) => f.camadas[1] === costas - 1));
 });
+
+test("barco: fecha no losango, abre sem rasgar e a vela fica dentro do casco", () => {
+  const quadros = modelo("classic-origami-boat-square-version").quadros;
+  const [abre, arma] = quadros.slice(-2);
+  assert.deepEqual([abre.acao, arma.acao], ["abrir", "armar_barco"]);
+  for (const q of [abre, arma]) for (const t of [0.1, 0.4, 0.7, 1]) assert.ok(rasgo(q, t) < 1e-5, `${q.acao} ${t}: ${rasgo(q, t)}`);
+  // O "abrir" para onde o quadro seguinte começa, no plano, num quadrado em pé numa ponta.
+  const noFim = abre.faces.flatMap((f) => f.o.map((p) => [mover(abre.movimentos, f.movimento, aplicar(f.m, p), 1), p] as const));
+  assert.ok(noFim.every(([v]) => Math.abs(v[2]) < 1e-5));
+  const inicio = arma.faces.flatMap((f) => f.o.map((p) => [aplicar(f.m, p), p] as const));
+  for (const [v, p] of noFim) for (const [w, q] of inicio) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9) assert.ok(Math.hypot(v[0] - w[0], v[1] - w[1]) < 1e-5);
+  const [x0, x1, y0, y1] = caixa(fim(abre));
+  assert.ok(Math.abs(x1 - x0 - 0.5) < 1e-5 && Math.abs(y1 - y0 - 0.5) < 1e-5);
+  // Rígido: cada pedaço guarda as medidas dele.
+  for (const f of arma.faces) for (const t of [0, 0.5, 1]) {
+    const v = f.o.map((p) => mover(arma.movimentos, f.movimento, aplicar(f.m, p), t));
+    v.forEach((a, i) => v.slice(i + 1).forEach((b, j) => {
+      const [p, q] = [f.o[i], f.o[i + 1 + j]];
+      assert.ok(Math.abs(longe(a, b) - Math.hypot(p[0] - q[0], p[1] - q[1])) < 1e-5);
+    }));
+  }
+});
+
+test("barco: fora do losango, avisa; e depois dele não dobra mais", () => {
+  assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: canto.base, nome: m }", "armar_barco: { quanto: 80% }")), /precisa do losango/);
+  const texto = readFileSync("src/content/animations/classic-origami-boat-square-version/animation.yaml", "utf8");
+  assert.match(erro(`${texto}      - virar: horizontal\n`), /está aberto, em pé/);
+});
+
+test("abrir até 100%: o modelo fica achatado e dá para continuar dobrando", () => {
+  const texto = readFileSync("src/content/animations/classic-origami-boat-square-version/animation.yaml", "utf8");
+  const sem = texto.slice(0, texto.indexOf("  - n: 7"));
+  const { roteiro, problemas } = montarRoteiro(`${sem}  - n: 7\n    fazer:\n      - virar: horizontal\n      - dobrar: { levar: canto.sup_dir, ate: quarto.dir, camadas: todas, nome: metade }\n`);
+  assert.deepEqual(problemas, []);
+  assert.equal(roteiro!.quadros.at(-1)!.acao, "dobrar");
+  assert.match(erro(`${sem}      - desdobrar: [popa]\n`), /abrir/);
+});

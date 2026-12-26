@@ -1,0 +1,30 @@
+# Barco de papel quadrado. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#3b7fc4", verso: "#f7f4ec" }
+cena: { fundo: "#26323b" }
+passos:
+  - n: 1
+    fazer:
+      - dobrar: { levar: borda.esquerda, ate: borda.direita, nome: meio }
+  - n: 2
+    fazer:
+      - dobrar: { levar: canto.sup_dir, ate: canto.inf_dir, camadas: todas, nome: quarto }
+  - n: 3
+    texto: Top flap only.
+    fazer:
+      - dobrar: { linha: { por: quarto.dir, angulo: 45 }, mover: canto.sup_dir, camadas: 1, nome: proa }
+  - n: 4
+    fazer:
+      - virar: horizontal
+  - n: 5
+    texto: Fold the remaining flaps.
+    fazer:
+      - dobrar: { linha: { por: quarto.dir, angulo: -45 }, mover: canto.inf_dir, camadas: 3, nome: popa }
+      - girar: { angulo: -45 }
+  - n: 6
+    texto: Push the ends together and flatten the other way.
+    fazer:
+      - abrir: { eixo: { por: centro, angulo: 90 }, atras: proa, quanto: 100% }
+  - n: 7
+    texto: Pull the points apart.
+    fazer:
+      - armar_barco: { quanto: 80% }

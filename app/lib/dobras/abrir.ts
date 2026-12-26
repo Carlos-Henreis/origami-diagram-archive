@@ -1,5 +1,5 @@
-import { ErroDobra, dividir, fronteira, lugar, trechoNaReta, type Face } from "./papel";
-import { EPS, aplicar, centroide, distancia, inversa, perto, sobrepoe, type P, type Reta } from "./plano";
+import { ErroDobra, dividir, fronteira, lugar, numerar, trechoNaReta, type Face } from "./papel";
+import { EPS, aplicar, centroide, compor, distancia, inversa, perto, sobrepoe, type P, type Reta } from "./plano";
 import type { Movimento } from "./roteiro";
 
 // Empurra as duas pontas de um modelo achatado, e ele abre como um chapéu: a
@@ -9,6 +9,8 @@ import type { Movimento } from "./roteiro";
 const QUADROS = 24;
 type V3 = [number, number, number];
 
+// Com "quanto" em 1 o modelo fecha achatado no outro sentido, e gira junto para
+// terminar de frente para quem olha.
 export function abrir(faces: Face[], eixo: Reta, atras: string, quanto: number): { faces: Face[]; movimentos: Movimento[]; vinco: [number, P, P][] } {
   if (!faces.some((f) => f.abas.includes(atras))) throw new ErroDobra(`"${atras}" é um vinco, e em "atras" vai uma aba dobrada`);
   const pecas = faces.flatMap((f) => dividir(f, eixo).filter((x) => x !== null));
@@ -71,31 +73,49 @@ export function abrir(faces: Face[], eixo: Reta, atras: string, quanto: number):
 
   // Em cada momento, onde ficam o meio e a beirada de cada parede.
   const n1: P = [-eixo.d[1], eixo.d[0]];
+  const fecha = quanto > 1 - 1e-9;
   const chaves = [0, 1, 2, 3].map((k): number[][] => {
     const [tras, lado] = [k >= 2, k % 2 ? 1 : -1];
     return Array.from({ length: QUADROS + 1 }, (_, q) => {
+      const vira = fecha ? ((Math.PI / 2) * q) / QUADROS : 0;
+      // Gira em volta do eixo: a frente vai para a direita dele.
+      const girar = ([x, y, z]: V3): V3 => {
+        const b = x * n1[0] + y * n1[1];
+        const [b2, z2] = [b * Math.cos(vira) + z * Math.sin(vira), z * Math.cos(vira) - b * Math.sin(vira)];
+        return [x + n1[0] * (b2 - b), y + n1[1] * (b2 - b), z2];
+      };
       const frente = (meia * quanto * q) / QUADROS;
       const ponta = Math.acos(Math.min(1, Math.cos(meia) / Math.cos(frente)));
-      const c: V3 = [sentido[0] * Math.cos(frente), sentido[1] * Math.cos(frente), Math.sin(frente) * (tras ? -1 : 1)];
-      const e: V3 = [
+      const c = girar([sentido[0] * Math.cos(frente), sentido[1] * Math.cos(frente), Math.sin(frente) * (tras ? -1 : 1)]);
+      const e = girar([
         sentido[0] * Math.cos(ponta) + n1[0] * lado * Math.sin(ponta),
         sentido[1] * Math.cos(ponta) + n1[1] * lado * Math.sin(ponta),
         0,
-      ];
+      ]);
       const plano = inversa([sentido[0], sentido[1], beirada(lado)[0], beirada(lado)[1], bico[0], bico[1]]);
       const linhas = [0, 1, 2].flatMap((l) => {
         const [u, v] = [c[l] * plano[0] + e[l] * plano[1], c[l] * plano[2] + e[l] * plano[3]];
         return [u, v, 0, c[l] * plano[4] + e[l] * plano[5] + (l < 2 ? bico[l] : 0)];
       });
-      return linhas.map((x) => Math.round(x * 1e6) / 1e6);
+      return linhas;
     });
   });
 
-  const novas = pecas.map((f, i): Face => ({ ...f, inicio: { m: f.m, camada: f.camada }, movimento: parede[i] }));
+  const maior = Math.max(...pecas.map((f) => Math.abs(f.camada))) + 1;
+  const novas = pecas.map((f, i): Face => {
+    const nova: Face = { ...f, inicio: { m: f.m, camada: f.camada }, movimento: parede[i] };
+    if (!fecha) return nova;
+    // Achatado de novo: o lado esquerdo do eixo fica na frente do direito, e em
+    // cada parede o que estava por fora continua por fora.
+    const [a, b, , c, d, e, , g] = chaves[parede[i]][QUADROS];
+    const paraFora = (deTras[i] ? -f.camada : f.camada) + maior;
+    return { ...nova, m: compor([a, d, b, e, c, g], f.m), camada: ladoDe[i] < 0 ? paraFora + 1 : -paraFora - 1 };
+  });
   // No eixo o papel agora faz quina, e ela precisa de contorno.
   const vinco = pecas.flatMap((f, i): [number, P, P][] => {
     const t = trechoNaReta(f, eixo);
     return t ? [[i, ...(t.map((x) => aplicar(inversa(f.m), emReta(x))) as [P, P])]] : [];
   });
-  return { faces: novas, movimentos: chaves.map((m) => ({ tipo: "chaves", chaves: m })), vinco };
+  const curtas = chaves.map((l) => l.map((m) => m.map((x) => Math.round(x * 1e6) / 1e6)));
+  return { faces: fecha ? numerar(novas) : novas, movimentos: curtas.map((m) => ({ tipo: "chaves", chaves: m })), vinco };
 }

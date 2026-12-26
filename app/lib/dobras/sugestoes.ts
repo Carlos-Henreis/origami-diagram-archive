@@ -33,6 +33,7 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   marcar: ["marcar: { vales: [${}], montanhas: [${}] }", "afia os vincos depois do sopro"],
   desdobrar: ["desdobrar: [${}]", "volta dobras, e deixa o vinco"],
   abrir: ["abrir: { eixo: ${}, atras: ${}, quanto: ${50%} }", "empurra as pontas e abre"],
+  armar_barco: ["armar_barco: { quanto: ${80%} }", "puxa as pontas do losango"],
   colapsar: ["colapsar: { vales: [${}], montanhas: [${}] }", "fecha vários vincos juntos"],
 };
 

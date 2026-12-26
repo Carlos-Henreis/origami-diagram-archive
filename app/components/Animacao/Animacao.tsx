@@ -28,6 +28,7 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "marcar") return "Sharpen the creases";
   if (acao === "desdobrar") return "Unfold";
   if (acao === "abrir") return "Push the ends to open";
+  if (acao === "armar_barco") return "Pull the points apart";
   if (acao === "desenhar") return "Draw the details";
   return "Enlarged view";
 }
