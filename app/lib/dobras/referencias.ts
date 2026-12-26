@@ -5,11 +5,11 @@ import type { Papel } from "./tipos";
 
 export type Tipo = "ponto" | "linha" | "parte";
 
-const CANTOS = {
+export const CANTOS = {
   ponta: ["topo", "direita", "base", "esquerda"],
   lado: ["sup_esq", "sup_dir", "inf_esq", "inf_dir"],
 };
-const BORDAS = {
+export const BORDAS = {
   ponta: ["sup_esq", "sup_dir", "inf_esq", "inf_dir"],
   lado: ["topo", "direita", "base", "esquerda"],
 };

@@ -32,6 +32,7 @@ import {
   type Reta,
   type Segmento,
 } from "./plano";
+import { ANIMADAS } from "./operacoes";
 import type { Acao, Papel, Problema } from "./tipos";
 
 // O roteiro é tudo de que a tela precisa. Ela só desenha: nenhuma conta de
@@ -98,10 +99,6 @@ export type Roteiro = {
 };
 
 type Mapa = Record<string, unknown>;
-
-const ANIMADAS = new Set([
-  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "repetir", "desenhar",
-]);
 
 const trocarLado = (nome: string) => nome.replace(/_(esq|dir)$/, (_, l) => (l === "esq" ? "_dir" : "_esq"));
 
