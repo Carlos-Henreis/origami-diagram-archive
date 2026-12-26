@@ -268,6 +268,7 @@ class Leitor {
     if (operacao === "reversa") {
       this.lerDobra(operacao, campos, aqui);
       this.exigir(campos, "camadas", aqui);
+      this.umDe(campos, "lado", ["dentro", "fora"], aqui);
     }
     if (operacao === "prega") {
       this.exigir(campos, "encostar_em", aqui, (v, c) => this.referencia(v, c, "linha"));

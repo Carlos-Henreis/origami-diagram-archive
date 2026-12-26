@@ -165,6 +165,7 @@ test("pomba: marcar o rabo não mexe nas asas", () => {
 });
 
 test("reversa: avisa quando a ponta não está presa por uma lombada", () => {
+  assert.match(erro(arquivo(QUADRADO, "reversa: { canto: canto.topo, tamanho: 20%, lado: fora, camadas: todas }")), /só funciona com "lado: dentro"/);
   const texto = readFileSync(`src/content/animations/${POMBA}/animation.yaml`, "utf8");
   assert.match(erro(arquivo(QUADRADO, "reversa: { canto: canto.topo, tamanho: 20%, camadas: todas }")), /não dá para inverter/);
   assert.match(erro(texto.replace("mover: meio.baixo, camadas: 4 }\n  - n: 6", "mover: meio.baixo, camadas: 2 }\n  - n: 6")), /passo 5, .*está presa à camada/);

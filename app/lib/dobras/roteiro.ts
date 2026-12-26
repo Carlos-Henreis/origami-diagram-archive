@@ -581,6 +581,7 @@ class Montador {
   }
 
   private reversa(campos: Mapa) {
+    if (campos.lado === "fora") throw new ErroDobra('por enquanto, "reversa" só funciona com "lado: dentro"');
     const { reta, sentido } = this.onde(campos);
     const ponta = this.lugares.ponto(campos.mover ?? campos.canto, this.faces);
     // Só entra o papel que chega à ponta, e não o que está mais adiante na mesma reta.

@@ -66,6 +66,7 @@ const VALORES: Record<string, string[]> = {
   por_cima: ["cima", "baixo", "esquerda", "direita"],
   destino: ["entre 1 e 2", "entre 2 e 3"],
   virar: ["horizontal", "vertical"],
+  lado: ["dentro"],
   em_cima: ["lado", "ponta"],
   proporcao: ['"1:1"', '"1:2"', '"2:1"', '"1:√2"'],
   tamanho: ["5%", "10%", "15%"],
