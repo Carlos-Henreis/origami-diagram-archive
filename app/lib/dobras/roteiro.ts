@@ -3,7 +3,7 @@ import { colapsar, type Vinco } from "./colapsar";
 import { achatar, puxar } from "./compostas";
 import { lerAnimacao } from "./leitor";
 import { Lugares, contorno, type Lugar } from "./lugares";
-import { ErroDobra, dobrar, fronteira, lugar, numerar, planejar, pregar, type Escolha, type Face, type Plano } from "./papel";
+import { ErroDobra, dividir, dobrar, fronteira, lugar, numerar, planejar, pregar, trechoNaReta, type Escolha, type Face, type Plano } from "./papel";
 import {
   EPS,
   IDENTIDADE,
@@ -32,6 +32,7 @@ import {
   type Reta,
   type Segmento,
 } from "./plano";
+import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
 import type { Acao, Papel, Problema } from "./tipos";
 
@@ -61,7 +62,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -148,6 +149,7 @@ class Montador {
     if (operacao === "puxar") this.puxar(mapa);
     if (operacao === "achatar") this.achatar(mapa);
     if (operacao === "colapsar") this.colapsar(mapa);
+    if (operacao === "reversa") this.reversa(mapa);
     if (operacao === "repetir") this.repetir(mapa);
     if (operacao === "desenhar") this.desenhar(campos as Mapa[]);
     if (operacao === "ampliar") {
@@ -377,7 +379,9 @@ class Montador {
     };
     const nome = this.repetindo ? undefined : (campos.nome as string | undefined);
     const uma = this.onde(campos);
-    escolha.entre = uma.entre;
+    // Com "trecho", o papel que cruza a mesma reta mais adiante fica parado.
+    const trecho = campos.trecho && campos.espelhar !== "sim" ? this.limites(uma.reta, campos.trecho as unknown[]) : undefined;
+    escolha.entre = uma.entre ?? trecho;
     const lados: { dobra: Dobra; nome?: string }[] = [{ dobra: uma, nome }];
     if (campos.espelhar === "sim") {
       const reta: Reta = { p: aplicar(ESPELHO, uma.reta.p), d: [-uma.reta.d[0], uma.reta.d[1]] };
@@ -573,6 +577,41 @@ class Montador {
     const r = colapsar(this.faces, vincos);
     this.quadro("colapsar", r.faces, { movimentos: r.movimentos, aproximado: !r.exato || undefined });
     this.vincos.push(...r.naFolha);
+    this.parar(r.faces);
+  }
+
+  private reversa(campos: Mapa) {
+    if (campos.lado === "fora") throw new ErroDobra('por enquanto, "reversa" só funciona com "lado: dentro"');
+    const { reta, sentido } = this.onde(campos);
+    const ponta = this.lugares.ponto(campos.mover ?? campos.canto, this.faces);
+    // Só entra o papel que chega à ponta, e não o que está mais adiante na mesma reta.
+    const partes = this.faces.flatMap((f) => dividir(f, reta)[sentido === 1 ? 0 : 1] ?? []);
+    const chegam = partes.filter((f) => lugar(f).some((q) => perto(q, ponta))).sort((a, b) => b.camada - a.camada);
+    const camadas = [...new Set(chegam.map((f) => f.camada))];
+    const usadas = campos.camadas === "todas" ? camadas : camadas.slice(0, Number(campos.camadas));
+    if (campos.camadas !== "todas" && Number(campos.camadas) > camadas.length) {
+      throw new ErroDobra(`"camadas: ${campos.camadas}" não dá, porque nesta ponta só há ${camadas.length}`);
+    }
+    const grupo = new Set(chegam.filter((f) => usadas.includes(f.camada)));
+    for (const f of grupo) partes.forEach((g) => !grupo.has(g) && fronteira(f, g) && grupo.add(g));
+    const trechos = [...grupo].flatMap((f) => trechoNaReta(f, reta) ?? []);
+    if (!trechos.length) throw new ErroDobra("a dobra não passa por esta ponta");
+    const escolha: Escolha = {
+      camadas: campos.camadas as Escolha["camadas"],
+      entre: [Math.min(...trechos), Math.max(...trechos)],
+    };
+    const plano = planejar(this.faces, reta, sentido, "montanha", escolha);
+    const antes = this.faces;
+    const r = reversa(plano, campos.camadas === "todas");
+    this.quadro("reversa", r.faces, {
+      tipo: "montanha",
+      noOlho: campos.tamanho !== undefined,
+      aproximado: true,
+      movimentos: r.movimentos,
+      linhas: juntar(plano.vinco),
+    });
+    if (campos.nome && !this.repetindo) this.lugares.batizar(String(campos.nome), plano.vincoNaFolha, antes, plano.movem);
+    this.vincos.push(...plano.vincoNaFolha);
     this.parar(r.faces);
   }
 
