@@ -20,10 +20,11 @@ export const CAMPOS: Record<string, string[] | null> = {
   cortar: ["linha", "pecas"],
   encaixar: ["levar", "ate", "linha", "mover", "camadas", "bolso", "peca"],
   afundar: null,
-  inflar: null,
+  inflar: ["sopro", "quanto", "parados"],
+  marcar: ["vales", "montanhas"],
 };
 
 // As que o motor já sabe animar.
 export const ANIMADAS = new Set([
-  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "cortar", "juntar", "encaixar", "repetir", "desenhar",
+  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "cortar", "juntar", "encaixar", "inflar", "marcar", "repetir", "desenhar",
 ]);

@@ -9,6 +9,7 @@ export function assentarCamadas(roteiro: Roteiro): Roteiro {
   return {
     ...roteiro,
     quadros: roteiro.quadros.map((q) => {
+      if (q.malha) return q;
       const [antes, depois] = [0, 1].map((k) => {
         const lugares = q.faces.map((f) => f.o.map((p): P => {
           const [x, y] = mover(q.movimentos, f.movimento, aplicar(f.m, p), k);

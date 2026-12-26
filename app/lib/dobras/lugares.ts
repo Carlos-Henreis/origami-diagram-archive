@@ -63,6 +63,13 @@ export class Lugares {
     return aplicar(f.m, p);
   }
 
+  // Os trechos de um vinco na folha aberta.
+  trechos(nome: string): Segmento[] {
+    const r = this.naFolha(nome);
+    if ("ponto" in r) throw new ErroDobra(`"${nome}" é um ponto, e aqui precisa ser uma linha`);
+    return r.linha;
+  }
+
   // Uma linha dobrada pode estar em vários lugares: vale o que está à vista.
   private linhaAgora(partes: Segmento[], faces: Face[], nome: string, vale: "vista" | "maior" = "vista"): Segmento {
     const grupos: { trechos: Segmento[]; camada: number }[] = [];

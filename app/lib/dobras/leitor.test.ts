@@ -97,7 +97,7 @@ test("passos fora de ordem", () => {
 });
 
 test("operações de fases futuras são aceitas", () => {
-  assert.ok(lerAnimacao(arquivo(["inflar: { qualquer: coisa }"])).animacao);
+  assert.ok(lerAnimacao(arquivo(["afundar: { qualquer: coisa }"])).animacao);
 });
 
 test("modelo com duas peças", () => {
