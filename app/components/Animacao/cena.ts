@@ -56,8 +56,13 @@ const DURACAO: Record<Quadro["acao"], number> = {
   desdobrar: 1.8,
   abrir: 3.4,
   armar_barco: 4.5,
+  armar_caixa: 6,
   desenhar: 2.5,
 };
+
+// Um modelo que se arma deixa de ser uma pilha só logo no começo, e cada parede
+// passa a contar as camadas dela.
+const ASSENTA = 0.15;
 
 const suave = (p: number) => p * p * (3 - 2 * p);
 const mistura = (a: number, b: number, p: number) => a + (b - a) * p;
@@ -89,7 +94,7 @@ function posicionar(q: Quadro, e: number) {
     const solta = q.acao === "virar" || q.acao === "girar";
     const altura = solta
       ? f.camadas[0] * f.lados[0]
-      : mistura(f.camadas[0] * f.lados[0], f.camadas[1] * f.lados[1], e);
+      : mistura(f.camadas[0] * f.lados[0], f.camadas[1] * f.lados[1], q.armado ? limitar(e / ASSENTA) : e);
     return { onde, sobe: n.map((x) => x * altura * FOLGA) as V };
   });
   return faces.map(({ onde, sobe }, k) => {

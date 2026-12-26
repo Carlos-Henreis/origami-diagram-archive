@@ -1,9 +1,19 @@
-import type { P } from "./plano";
+import { inversa, menos, type P } from "./plano";
 import type { Quadro } from "./roteiro";
 
 // Onde cada ponto está no meio de uma dobra. A tela e os testes usam a mesma conta.
 
 export type V = [number, number, number];
+
+// A matriz que leva três pontos do plano para três lugares no espaço.
+export function levarTriangulo([a, b, c]: [P, P, P], [p, q, r]: [V, V, V]): number[] {
+  const [ab, ac] = [menos(b, a), menos(c, a)];
+  const m = inversa([ab[0], ab[1], ac[0], ac[1], a[0], a[1]]);
+  return [0, 1, 2].flatMap((l) => {
+    const [d, e] = [q[l] - p[l], r[l] - p[l]];
+    return [d * m[0] + e * m[1], d * m[2] + e * m[3], 0, d * m[4] + e * m[5] + p[l]];
+  });
+}
 
 const suave = (p: number) => p * p * (3 - 2 * p);
 
