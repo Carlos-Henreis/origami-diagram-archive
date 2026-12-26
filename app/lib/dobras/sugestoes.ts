@@ -24,6 +24,9 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   desenhar: ['desenhar:\n    - { circulo: [${50%}, ${50%}], raio: ${3%}, cor: "${#1a1a1a}" }', "rosto, botões"],
   puxar: ["puxar: { aba: ${}, abrindo: [${}] }", "puxa uma aba para fora"],
   achatar: ["achatar: { canto: ${}, tamanho: [${6%}, ${12%}] }", "abre e achata a prega"],
+  cortar: ["cortar: { linha: ${}, pecas: [${a}, ${b}] }", "corta a folha em duas"],
+  juntar: ["juntar: { peca: ${}, em: ${} }", "põe uma peça sobre a outra"],
+  encaixar: ["encaixar: { peca: ${}, linha: ${}, mover: ${}, camadas: ${}, bolso: ${} }", "dobra e enfia no bolso"],
   reversa: ["reversa: { linha: ${}, mover: ${}, camadas: ${} }", "a ponta entra no meio das camadas"],
   colapsar: ["colapsar: { vales: [${}], montanhas: [${}] }", "fecha vários vincos juntos"],
 };
@@ -57,6 +60,9 @@ const DETALHES: Record<string, string> = {
   n: "número do passo no PDF",
   encostar_em: "linha onde a prega encosta",
   por_cima: "lado que fica na frente",
+  peca: "em qual peça mexer",
+  pecas: "nomes das duas partes",
+  bolso: "a aba que cobre a ponta",
 };
 
 const VALORES: Record<string, string[]> = {
@@ -66,6 +72,7 @@ const VALORES: Record<string, string[]> = {
   por_cima: ["cima", "baixo", "esquerda", "direita"],
   destino: ["entre 1 e 2", "entre 2 e 3"],
   virar: ["horizontal", "vertical"],
+  eixo: ["horizontal", "vertical"],
   lado: ["dentro"],
   em_cima: ["lado", "ponta"],
   proporcao: ['"1:1"', '"1:2"', '"2:1"', '"1:√2"'],
@@ -84,6 +91,7 @@ const REFERENCIAS = new Set([
   "por",
   "em",
   "aba",
+  "bolso",
   "abrindo",
   "ampliar",
   ...SO_LINHA,
@@ -268,7 +276,7 @@ function referencias(texto: string, pos: number, campo: string, trecho: string, 
   const dados: Opcao[] = [...nomes]
     .reverse()
     .map(([rotulo, operacao]) => ({ rotulo, grupo: "nome", detalhe: operacao }));
-  if (campo === "aba" || campo === "abrindo") return dados.filter((o) => o.detalhe === "dobrar");
+  if (campo === "aba" || campo === "bolso" || campo === "abrindo") return dados.filter((o) => o.detalhe === "dobrar");
   const bordas = BORDAS[emCima].map((b): Opcao => ({ rotulo: `borda.${b}`, grupo: "papel" }));
   if (cruza || SO_LINHA.has(campo)) {
     const formas: Opcao[] =
@@ -337,7 +345,7 @@ function chaves(lugar: Lugar, tracoAntes: boolean): Opcao[] {
     const jeito = ["levar", "linha", "canto"].find((c) => usadas.has(c));
     const fora = new Set(["levar", "ate", "linha", "canto", "tamanho"]);
     const cabem: Record<string, string[]> = { levar: ["ate"], linha: [], canto: ["tamanho"] };
-    const dobra = pai === "vincar" || pai === "dobrar" || pai === "reversa";
+    const dobra = ["vincar", "dobrar", "reversa", "encaixar"].includes(pai);
     return campos(lista.filter((c) => !dobra || !jeito || !fora.has(c) || cabem[jeito].includes(c)));
   }
   // Sobra um ponto no meio de uma linha: { em: borda.topo, a: 30% }.
@@ -365,6 +373,13 @@ export function sugerir(texto: string, pos: number, pedido = false): Sugestoes |
       opcoes = [...texto.slice(0, de).matchAll(/^\s*- n:\s*(\d+)/gm)]
         .slice(0, -1)
         .map(([, n]) => ({ rotulo: n, grupo: "valor" }));
+    } else if (campo === "peca" || (campo === "em" && lugar.caminho.includes("juntar"))) {
+      const nomes = texto.match(/\bpecas:\s*\[([^\]]*)\]/)?.[1] ?? "";
+      opcoes = nomes
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .map((n) => ({ rotulo: n, grupo: "nome", detalhe: "peça" }));
     } else if (campo === "camadas" || !REFERENCIAS.has(campo)) {
       if (lugar.trecho.trim() !== palavra) return null;
       opcoes = (VALORES[campo] ?? []).map((v) => ({ rotulo: v, grupo: "valor" }));

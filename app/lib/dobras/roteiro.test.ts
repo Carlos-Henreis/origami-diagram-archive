@@ -40,10 +40,12 @@ const caixa = (faces: P[][]) => {
   const [x, y] = [p.map((v) => v[0]), p.map((v) => v[1])];
   return [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
 };
+// Na shuriken, a folha é cortada ao meio: de que lado do corte está a face.
+const lateral = (o: P[]) => Math.sign(o.reduce((s, p) => s + p[0], 0));
 const quase = (a: number[], b: number[]) =>
   a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-4, `${a} deveria ser ${b}`));
 
-for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram", "traditional-origami-dove-step-by-step-instructions"]) {
+for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram", "traditional-origami-dove-step-by-step-instructions", "easy-origami-ninja-star-shuriken"]) {
   test(`${slug}: o papel não estica, não rasga e não se atravessa`, () => {
     const { papel, quadros } = modelo(slug);
     const total = papel.emCima === "ponta" ? 1 : papel.largura * papel.altura;
@@ -76,7 +78,7 @@ test("boneco: as medidas saem das dobras de referência", () => {
   assert.equal(esquerda.camadas[1], Math.max(...ultimo.faces.map((f) => f.camadas[1])));
 });
 
-for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"]) {
+for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram", "easy-origami-ninja-star-shuriken"]) {
 test(`${slug}: durante a dobra as distâncias dentro de cada face não mudam`, () => {
   for (const q of modelo(slug).quadros) {
     for (const p of [0.1, 0.33, 0.5, 0.72, 0.9]) {
@@ -103,7 +105,7 @@ test(`${slug}: durante a dobra o papel não rasga`, () => {
       for (const f of q.faces) {
         for (const x of f.o) {
           const lugares = q.faces
-            .filter((g) => contem(g.o, x))
+            .filter((g) => contem(g.o, x) && (slug !== "easy-origami-ninja-star-shuriken" || q.passo < 2 || lateral(g.o) === lateral(f.o)))
             .map((g) => mover(q.movimentos, g.movimento, aplicar(g.m, x), t));
           for (const l of lugares) {
             const d = Math.hypot(l[0] - lugares[0][0], l[1] - lugares[0][1], l[2] - lugares[0][2]);
@@ -116,6 +118,37 @@ test(`${slug}: durante a dobra o papel não rasga`, () => {
 });
 
 }
+
+const SHURIKEN = "easy-origami-ninja-star-shuriken";
+
+test("shuriken: vira uma estrela de quatro pontas iguais, como no passo 11", () => {
+  const { quadros, paraEm } = modelo(SHURIKEN);
+  assert.equal(paraEm, undefined);
+  const m = (3 * Math.SQRT2) / 16;
+  quase(caixa(fim(quadros.at(-1)!)), [-m, m, -m, m]);
+});
+
+test("shuriken: cada ponta termina debaixo do bolso e em cima do resto", () => {
+  const encaixes = modelo(SHURIKEN).quadros.filter((q) => q.acao === "encaixar");
+  assert.equal(encaixes.length, 4);
+  for (const q of encaixes) {
+    const lugares = fim(q);
+    const pontas = q.faces.map((f, i) => ({ f, i })).filter(({ f }) => f.movimento !== undefined);
+    const cobertas = pontas.filter(({ f, i }) =>
+      q.faces.some((g, j) => g.movimento === undefined && g.camadas[1] > f.camadas[1] && sobrepoe(lugares[i], lugares[j]))
+    );
+    // Metade de cada ponta entra, e a outra metade fica à vista.
+    assert.equal(cobertas.length * 2, pontas.length);
+  }
+});
+
+test("peças: avisos de quem ainda está escrevendo", () => {
+  const texto = readFileSync(`src/content/animations/${SHURIKEN}/animation.yaml`, "utf8");
+  assert.match(erro(texto.replace("dobrar: { peca: a, levar: meio", "dobrar: { levar: meio")), /passo 3, .*Diga em qual peça/);
+  assert.match(erro(texto.replace("{ peca: b, eixo: horizontal }", "horizontal")), /passo 2, .*peças ainda estão separadas/);
+  assert.match(erro(texto.replace("juntar: { peca: b, em: a }", "juntar: { peca: b, em: c }")), /não encontrei a peça "c"/);
+  assert.match(erro(texto.replace("camadas: todas, bolso: bolso_baixo_dir", "camadas: todas, bolso: bolso_cima_dir")), /passo 8, .*bolso/);
+});
 
 const POMBA = "traditional-origami-dove-step-by-step-instructions";
 

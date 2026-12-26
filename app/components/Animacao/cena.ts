@@ -44,6 +44,11 @@ const DURACAO: Record<Quadro["acao"], number> = {
   achatar: 3.6,
   colapsar: 4.5,
   reversa: 4,
+  cortar: 1.6,
+  juntar: 2,
+  encaixar: 3.2,
+  virarPeca: 1.6,
+  girarPeca: 1.2,
   desenhar: 2.5,
 };
 
@@ -66,7 +71,7 @@ export function tempos({ quadros }: Roteiro) {
 
 // Posição de um ponto da face, com a altura da camada na direção da normal.
 function posicionar(q: Quadro, e: number) {
-  return q.faces.map((f) => {
+  const faces = q.faces.map((f) => {
     const onde = (p: P) => mover(q.movimentos, f.movimento, aplicar(f.m, p), e);
     const [a, b, c] = [f.o[0], soma(f.o[0], [1, 0]), soma(f.o[0], [0, 1])].map(onde);
     const u = b.map((v, i) => v - a[i]);
@@ -77,9 +82,21 @@ function posicionar(q: Quadro, e: number) {
     const altura = solta
       ? f.camadas[0] * f.lados[0]
       : mistura(f.camadas[0] * f.lados[0], f.camadas[1] * f.lados[1], e);
+    return { onde, sobe: n.map((x) => x * altura * FOLGA) as V };
+  });
+  return faces.map(({ onde, sobe }, k) => {
+    const emendas = (q.emendas ?? []).filter((x) => x[0] === k);
     return (p: P): V => {
       const r = onde(p);
-      return [r[0] + n[0] * altura * FOLGA, r[1] + n[1] * altura * FOLGA, r[2] + n[2] * altura * FOLGA];
+      // Na emenda de um papel curvo, as duas faces usam o mesmo ponto.
+      const x = emendas.find(([, , a, b]) => {
+        const d = [b[0] - a[0], b[1] - a[1]];
+        return Math.abs(d[0] * (p[1] - a[1]) - d[1] * (p[0] - a[0])) < 1e-4 * Math.hypot(d[0], d[1]);
+      });
+      // Quando elas pousam em camadas diferentes, cada uma volta para a sua.
+      const junta = !x ? 0 : q.faces[k].camadas[1] === q.faces[x[1]].camadas[1] ? 1 : limitar((1 - e) * 12);
+      const s = x ? (sobe.map((v, i) => v + ((faces[x[1]].sobe[i] - v) / 2) * junta) as V) : sobe;
+      return [r[0] + s[0], r[1] + s[1], r[2] + s[2]];
     };
   });
 }

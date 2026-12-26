@@ -31,6 +31,8 @@ export type Face = {
   camada: number;
   // Abas com nome a que a face pertence.
   abas: string[];
+  // De que peça ela é, depois de cortar a folha.
+  peca?: string;
   // Que parte de cada prega ela é, e a camada que tinha antes da prega.
   pregas?: Record<string, { parte: "cobre" | "tira" | "coberta"; camada: number }>;
   // Onde a face estava no começo do movimento, e qual movimento ela faz.
@@ -45,6 +47,8 @@ export const lugar = (f: Face) => f.o.map((p) => aplicar(f.m, p));
 export type Escolha = {
   camadas?: number | "todas";
   aba?: string;
+  // Só dobra esta peça.
+  peca?: string;
   destino?: [number, number];
   // Só dobra o papel que cruza a reta entre estes dois pontos, medidos ao longo dela.
   entre?: P;
@@ -93,6 +97,8 @@ const comum = (a: P, b: P) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > EPS 
 
 // O trecho em que as duas faces se encostam na folha aberta.
 export function fronteira(a: Face, b: Face): Segmento | null {
+  // Peças cortadas não se prendem mais.
+  if (a.peca !== b.peca) return null;
   for (const [i, p] of a.o.entries()) {
     const d = menos(a.o[(i + 1) % a.o.length], p);
     const t = tamanho(d);
@@ -118,7 +124,8 @@ export function planejar(
   tipo: Plano["tipo"],
   escolha: Escolha
 ): Plano {
-  const partes = faces.map((f) => {
+  const partes = faces.map((f): { f: Face; move: Face | null; fica: Face | null } => {
+    if (escolha.peca && f.peca !== escolha.peca) return { f, move: null, fica: f };
     const [esq, dir] = dividir(f, reta);
     return sentido === 1 ? { f, move: esq, fica: dir } : { f, move: dir, fica: esq };
   });
@@ -131,7 +138,7 @@ export function planejar(
     partes.forEach((b, j) => {
       const tb = b.fica && trechoNaReta(b.fica, reta);
       if (escolha.entre && !comum(ta, escolha.entre)) return;
-      if (tb && comum(ta, tb) && mesmaMatriz(a.f.m, b.f.m) && (i === j || vizinhas(a.move!, b.fica!))) {
+      if (tb && a.f.peca === b.f.peca && comum(ta, tb) && mesmaMatriz(a.f.m, b.f.m) && (i === j || vizinhas(a.move!, b.fica!))) {
         ligacoes.push({ i, j, camada: a.f.camada, ordem: 1, trecho: [Math.max(ta[0], tb[0]), Math.min(ta[1], tb[1])] });
       }
     });

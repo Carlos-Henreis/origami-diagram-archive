@@ -243,7 +243,7 @@ class Leitor {
     if (aceitos === null) return { operacao, campos, linha: this.linhaDe(aqui) };
 
     // Operações de um valor só.
-    if (operacao === "virar") {
+    if (operacao === "virar" && !ehMapa(campos)) {
       this.umDe({ virar: campos }, "virar", ["horizontal", "vertical"], caminho);
       if (campos === undefined || campos === null) this.erro(aqui, '"virar" deve ser horizontal ou vertical');
       return { operacao, campos, linha: this.linhaDe(aqui) };
@@ -265,6 +265,27 @@ class Leitor {
     this.camposComuns(campos, aqui);
 
     if (operacao === "vincar" || operacao === "dobrar") this.lerDobra(operacao, campos, aqui);
+    if (operacao === "virar") {
+      this.exigir(campos, "peca", aqui);
+      this.exigir(campos, "eixo", aqui);
+      this.umDe(campos, "eixo", ["horizontal", "vertical"], aqui);
+    }
+    if (operacao === "encaixar") {
+      this.lerDobra(operacao, campos, aqui);
+      this.exigir(campos, "camadas", aqui);
+      this.exigir(campos, "bolso", aqui, (v, c) => this.referencia(v, c));
+    }
+    if (operacao === "cortar") {
+      this.exigir(campos, "linha", aqui, (v, c) => this.linha(v, c));
+      this.exigir(campos, "pecas", aqui, (v, c) => {
+        const nomes = Array.isArray(v) ? v.map(String) : [];
+        if (nomes.length !== 2 || nomes[0] === nomes[1] || nomes.some((x) => !NOME_VALIDO.test(x))) {
+          return this.erro(c, '"pecas" deve ter dois nomes diferentes, como [a, b]');
+        }
+        if (this.copias) return this.erro(c, "por enquanto, só dá para cortar uma vez");
+        this.copias = new Set(nomes);
+      });
+    }
     if (operacao === "reversa") {
       this.lerDobra(operacao, campos, aqui);
       this.exigir(campos, "camadas", aqui);
@@ -307,9 +328,9 @@ class Leitor {
     for (const campo of operacao === "juntar" ? ["peca", "em"] : ["peca"]) {
       const copia = campos[campo];
       if (copia === undefined) continue;
-      if (!this.copias) this.erro([...aqui, campo], `"${campo}" só funciona dentro de "montagem"`);
+      if (!this.copias) this.erro([...aqui, campo], `"${campo}" só funciona depois de "cortar", ou dentro de "montagem"`);
       else if (!this.copias.has(String(copia))) {
-        this.erro([...aqui, campo], `não encontrei a cópia "${copia}"${sugestao(String(copia), this.copias)}`);
+        this.erro([...aqui, campo], `não encontrei a peça "${copia}"${sugestao(String(copia), this.copias)}`);
       }
     }
 
