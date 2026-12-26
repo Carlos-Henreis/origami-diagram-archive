@@ -37,7 +37,7 @@ import { abrirPassagem } from "./passagem";
 import { cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, virarPeca } from "./pecas";
 import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
-import { afiar, ate, encherDeAr, lembrar, marcarVincos, paraTela, soprar, type Bolsa, type Malha } from "./soprar";
+import { afiar, ate, encherDeAr, lembrar, marcarVincos, paraTela, soprar, type Abrindo, type Bolsa, type Malha } from "./soprar";
 import type { Acao, Papel, Problema } from "./tipos";
 
 // O roteiro é tudo de que a tela precisa. Ela só desenha: nenhuma conta de
@@ -695,9 +695,14 @@ class Montador {
     for (const nome of parados) {
       if (!this.faces.some((f) => f.abas.includes(nome))) throw new ErroDobra(`"${nome}" é um vinco, e em "parados" vão só abas dobradas`);
     }
-    const bolsa = encherDeAr(this.faces, juntar(this.vincos), parados, sopro);
+    const abrindo = ((campos.abrindo as unknown[] | undefined) ?? []).map((v): Abrindo => {
+      const nome = String(v);
+      if (!this.faces.some((f) => f.abas.includes(nome))) throw new ErroDobra(`"${nome}" é um vinco, e em "abrindo" vão só abas dobradas`);
+      return { nome, linha: this.lugares.linha(nome, this.faces) };
+    });
+    const bolsa = encherDeAr(this.faces, juntar(this.vincos), parados, sopro, abrindo);
     const quanto = campos.quanto === undefined ? 1 : parseFloat(String(campos.quanto)) / 100;
-    this.receita = JSON.stringify([this.faces, this.vincos, parados, sopro, quanto]);
+    this.receita = JSON.stringify([this.faces, this.vincos, parados, sopro, abrindo, quanto]);
     const caminho = lembrar(bolsa, this.receita, () => ate(bolsa, soprar(bolsa), quanto));
     const malha = paraTela(bolsa, caminho, 22);
     this.quadro("inflar", [], { aproximado: true, noOlho: campos.quanto !== undefined, malha });

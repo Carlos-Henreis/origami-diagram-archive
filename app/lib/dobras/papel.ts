@@ -75,7 +75,7 @@ export type Plano = {
 };
 
 // Divide a face pela reta: [parte à esquerda, parte à direita].
-export function dividir(f: Face, reta: Reta): [Face | null, Face | null] {
+export function dividir(f: Face, reta: Reta, menor = EPS): [Face | null, Face | null] {
   const d = lugar(f).map((p) => distancia(reta, p));
   const parte = (s: number) => {
     const o: P[] = [];
@@ -85,7 +85,7 @@ export function dividir(f: Face, reta: Reta): [Face | null, Face | null] {
       if (a >= -EPS) o.push(p);
       if ((a > EPS && b < -EPS) || (a < -EPS && b > EPS)) o.push(soma(p, menos(f.o[j], p), a / (a - b)));
     });
-    return o.length > 2 && Math.abs(area(o)) > EPS ? { ...f, o } : null;
+    return o.length > 2 && Math.abs(area(o)) > menor ? { ...f, o } : null;
   };
   return [parte(1), parte(-1)];
 }

@@ -557,3 +557,35 @@ test("vincar com quanto: dobra só um pouco, volta e nada muda de lugar", () => 
   }
   assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: canto.base, quanto: muito }")), /"quanto" deve ser uma porcentagem/);
 });
+
+test("inflar com a boca aberta: a barriga enche, as costas abrem em V e o bico e os pés ficam retos", () => {
+  const { malha } = modelo("baby-chick-origami").quadros.at(-1)!;
+  const [antes, depois] = [malha!.momentos[0], malha!.momentos.at(-1)!].map(nosDe);
+  const no = (x: number, y: number, perto = 2e-3) => antes.flatMap((p, i) => (Math.hypot(p[0] - x, p[1] - y) < perto ? [i] : []));
+  const largura = (l: number[]) => Math.max(...l.map((i) => depois[i][2])) - Math.min(...l.map((i) => depois[i][2]));
+  // No plano o modelo não tem quase nenhuma espessura.
+  const z = (l: Ponto[]) => Math.max(...l.map((p) => p[2])) - Math.min(...l.map((p) => p[2]));
+  assert.ok(z(antes) < 0.02 && z(depois) > 0.12);
+  // O alto da cabeça: uma beirada de cada lado, bem separadas, e o meio das costas embaixo.
+  const alto = no(-Math.SQRT1_2 / 2, (Math.SQRT2 - 1) * Math.SQRT1_2 / 2);
+  assert.equal(alto.length, 2);
+  assert.ok(largura(alto) > 0.1, `as costas abriram só ${largura(alto)}`);
+  assert.ok(largura(no(-0.0884, -0.0884)) > 0.02);
+  // O bico continua no meio, e o papel não estica.
+  const ponta = no(-0.48, 0, 5e-3);
+  assert.ok(ponta.length && ponta.every((i) => Math.abs(depois[i][2]) < 0.03));
+  for (const [a, b, c] of malha!.triangulos) {
+    for (const [i, j] of [[a, b], [b, c], [c, a]].map((l) => l.map((k) => malha!.cantos[k][0]))) {
+      const [l0, l1] = [Math.hypot(antes[i][0] - antes[j][0], antes[i][1] - antes[j][1]), longe(depois[i], depois[j])];
+      assert.ok(l1 < l0 + 0.004, `esticou de ${l0} para ${l1}`);
+    }
+  }
+});
+
+test("inflar com abrindo: precisa do sopro, e de um canto da abertura", () => {
+  const texto = readFileSync("src/content/animations/baby-chick-origami/animation.yaml", "utf8");
+  assert.match(erro(texto.replace("sopro: f1.ponta, abrindo", "abrindo")), /diga por onde o ar entra/);
+  assert.match(erro(texto.replace("sopro: f1.ponta", "sopro: o1.ponta")), /não há por onde soprar/);
+  assert.match(erro(texto.replace("[costas, pes]", "[costas, pes], parados: [bico]")), /Tire "parados"/);
+  assert.match(erro(texto.replace("[costas, pes]", "[cabeca]")), /vão só abas dobradas/);
+});

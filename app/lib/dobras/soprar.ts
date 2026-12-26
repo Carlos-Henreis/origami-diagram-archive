@@ -1,4 +1,5 @@
 import { ErroDobra, dividir, lugar, type Face } from "./papel";
+import { SEM_SOPRO, acharParedes, type Parede } from "./paredes";
 import {
   EPS,
   aplicar,
@@ -39,7 +40,12 @@ export type Bolsa = {
   naFolha: { s: Segmento; aresta: number }[];
   // Cada lado de cada pedaço (3 por pedaço) está num vinco?
   porLado: Map<number, boolean>;
+  // Só quando a boca é aberta: a parede de cada face, e as abas que abrem.
+  aberta?: { paredes: Parede[]; abrindo: Abrindo[] };
 };
+
+// Uma aba que abre, e a dobra em volta da qual ela gira.
+export type Abrindo = { nome: string; linha: Segmento };
 
 // Lado dos triângulos da malha, em partes da folha.
 const TRIANGULO = 0.07;
@@ -47,7 +53,7 @@ const chave = (...n: number[]) => n.map((v) => Math.round(v * 1e5)).join();
 const par = (a: number, b: number) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 // Corta todas as camadas pelas mesmas retas, para os cantos delas coincidirem.
-function recortarIgual(faces: Face[], vincos: Segmento[]): Face[] {
+function recortarIgual(faces: Face[], vincos: Segmento[], menor?: number): Face[] {
   const retas: Reta[] = [];
   const guardar = (a: P, b: P) => {
     if (tamanho(menos(a, b)) < EPS * 10) return;
@@ -62,7 +68,7 @@ function recortarIgual(faces: Face[], vincos: Segmento[]): Face[] {
       if (s) guardar(aplicar(f.m, s[0]), aplicar(f.m, s[1]));
     }
   }
-  return retas.reduce((lista, r) => lista.flatMap((f) => dividir(f, r).filter((x) => x !== null)), faces);
+  return retas.reduce((lista, r) => lista.flatMap((f) => dividir(f, r, menor).filter((x) => x !== null)), faces);
 }
 
 // Tira os cantos repetidos e os que estão no meio de um lado.
@@ -71,15 +77,18 @@ const limpar = (o: P[]) => {
   return p.filter((q, i) => Math.abs(distancia(retaPor(p[(i + p.length - 1) % p.length], p[(i + 1) % p.length]), q)) > EPS * 10);
 };
 
-export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[], sopro?: P): Bolsa {
+export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[], sopro?: P, abrindo: Abrindo[] = []): Bolsa {
   // ---------- malha da folha ----------
-  const cortadas = recortarIgual(faces, vincos);
-  const grossos = cortadas.flatMap((f) => {
+  const aberto = abrindo.length > 0;
+  // Com a boca aberta, até uma lasca de papel que sumisse deixaria um furo.
+  const cortadas = recortarIgual(faces, vincos, aberto ? 1e-10 : undefined);
+  const paredes = aberto ? acharParedes(cortadas.map((f) => ({ ...f, o: limpar(f.o) })), sopro!, abrindo.map((a) => a.nome)) : null;
+  const grossos = cortadas.flatMap((f, peca) => {
     const o = limpar(f.o);
     const parado = f.abas.some((a) => parados.includes(a));
     const c = centroide(o);
     const tris: [P, P, P][] = o.length === 3 ? [o as [P, P, P]] : o.map((p, i) => [p, o[(i + 1) % o.length], c]);
-    return tris.map((t) => ({ t: area(t) > 0 ? t : ([t[0], t[2], t[1]] as [P, P, P]), f, parado }));
+    return tris.map((t) => ({ t: area(t) > 0 ? t : ([t[0], t[2], t[1]] as [P, P, P]), f, parado, peca }));
   });
   const maior = Math.max(...grossos.flatMap(({ t }) => t.map((p, i) => tamanho(menos(p, t[(i + 1) % 3])))));
   const K = Math.max(1, Math.min(6, Math.ceil(maior / TRIANGULO)));
@@ -98,11 +107,11 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
     }
     return i;
   };
-  const finos: { t: [number, number, number]; o: [P, P, P]; f: Face; parado: boolean; face: number }[] = [];
-  for (const { t: [a, b, c], f, parado } of grossos) {
+  const finos: { t: [number, number, number]; o: [P, P, P]; f: Face; parado: boolean; face: number; peca: number }[] = [];
+  for (const { t: [a, b, c], f, parado, peca } of grossos) {
     const face = faces.findIndex((x) => x.m === f.m && x.camada === f.camada && x.abas === f.abas && contem(x.o, centroide([a, b, c])));
     const em = (i: number, j: number): P => soma(soma(a, menos(b, a), i / K), menos(c, a), j / K);
-    const por = (...o: [P, P, P]) => finos.push({ t: o.map((p) => no(p, f)) as [number, number, number], o, f, parado, face });
+    const por = (...o: [P, P, P]) => finos.push({ t: o.map((p) => no(p, f)) as [number, number, number], o, f, parado, face, peca });
     for (let i = 0; i < K; i++) {
       for (let j = 0; j < K - i; j++) {
         por(em(i, j), em(i + 1, j), em(i, j + 1));
@@ -129,6 +138,16 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
   };
   for (const pilha of pilhas.values()) {
     pilha.sort((a, b) => finos[a].f.camada - finos[b].f.camada);
+    if (paredes) {
+      // Cada parede anda inteira, com a folha que aparece por cima.
+      for (const i of pilha) {
+        const parede = paredes.de(finos[i].peca);
+        const capa = pilha.find((j) => finos[j].peca === parede.capa)!;
+        if (i !== capa) grudar(i, capa);
+        colado[i] = capa;
+      }
+      continue;
+    }
     for (let i = 0; i < pilha.length; ) {
       if (!finos[pilha[i]].parado) {
         i++;
@@ -160,6 +179,7 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
   const unicas = new Map<string, number>();
   const malha: [number, number, number][] = [];
   const camadas: number[] = [];
+  const deParede: Parede[] = [];
   const pedacos = finos.map(({ t, o, f, face }, i): Pedaco => {
     const n = t.map(indice) as [number, number, number];
     const k = [...n].sort((a, b) => a - b).join();
@@ -167,8 +187,12 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
       unicas.set(k, malha.length);
       malha.push(n);
       camadas.push(finos[colado[i]].f.camada);
+      if (paredes) deParede.push(paredes.de(finos[i].peca));
     }
-    return { nos: n, o, frente: f.m[0] * f.m[3] - f.m[1] * f.m[2] > 0 ? 1 : -1, sobra: f.camada - finos[colado[i]].f.camada, face };
+    const sobra = f.camada - finos[colado[i]].f.camada;
+    // Uma parede grossa abriria frestas nas quinas, então ela é desenhada mais fina.
+    const fina = Math.sign(sobra) * Math.min(Math.abs(sobra), 2 + Math.abs(sobra) * 0.06);
+    return { nos: n, o, frente: f.m[0] * f.m[3] - f.m[1] * f.m[2] > 0 ? 1 : -1, sobra: paredes ? fina : sobra, face };
   });
 
   const arestas: Aresta[] = [];
@@ -205,11 +229,12 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
 
   // ---------- a bolsa: o que sobra tirando as abas de beirada solta ----------
   let dentro = malha.map((_, i) => i);
+  const naBoca = new Set(paredes ? arestas.flatMap((x, k) => (paredes.boca(nos[x.a], nos[x.b]) ? [k] : [])) : []);
   for (;;) {
     const conta = new Map<number, number[]>();
     const aqui = new Set(dentro);
     arestas.forEach((x, k) => conta.set(k, x.lados.map((l) => l.face).filter((f) => aqui.has(f))));
-    const soltas = new Set([...conta.values()].filter((l) => l.length === 1).flat());
+    const soltas = new Set([...conta].filter(([k, l]) => l.length === 1 && !naBoca.has(k)).flatMap(([, l]) => l));
     if (!soltas.size) break;
     dentro = dentro.filter((f) => !soltas.has(f));
   }
@@ -227,6 +252,8 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
     feitas.add(f);
     for (const g of parte) {
       for (const { a, b, faces: ao } of vizinhas(g)) {
+        if (!ao.length && naBoca.has(porPar.get(par(a, b))!)) continue;
+        if (ao.length !== 1 && paredes) throw new ErroDobra(SEM_SOPRO);
         if (ao.length !== 1) throw new ErroDobra("três folhas se encontram na mesma beirada da bolsa. Confira o que fica parado");
         const h = ao[0];
         if (feitas.has(h)) continue;
@@ -239,6 +266,7 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
     }
     partes.push(parte);
   }
+  if (!partes.length && paredes) throw new ErroDobra(SEM_SOPRO);
   if (!partes.length) throw new ErroDobra('não há bolsa de ar fechada para encher. Confira as abas em "parados"');
   let bolsa = partes[0];
   if (partes.length > 1) {
@@ -253,13 +281,14 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
   if (area(malha[topo].map((n) => nos[n])) < 0) for (const f of bolsa) malha[f] = [malha[f][0], malha[f][2], malha[f][1]];
 
   // Um fio de altura entre as camadas, para o ar saber para onde empurrar.
-  const ordem = [...new Set(bolsa.map((f) => camadas[f]))].sort((a, b) => a - b);
+  const andar = (f: number) => (paredes ? deParede[f].id : camadas[f]);
+  const ordem = [...new Set(bolsa.map(andar))].sort((a, b) => a - b);
   const lugares = new Float64Array(nos.length * 3);
   const peso = new Float64Array(nos.length);
   malha.forEach((t, f) => {
     if (!daBolsa[f]) return;
     for (const n of t) {
-      lugares[n * 3 + 2] += (ordem.indexOf(camadas[f]) - (ordem.length - 1) / 2) * 0.002;
+      lugares[n * 3 + 2] += (ordem.indexOf(andar(f)) - (ordem.length - 1) / 2) * (paredes ? 0.005 : 0.002);
       peso[n]++;
     }
   });
@@ -268,7 +297,9 @@ export function encherDeAr(faces: Face[], vincos: Segmento[], parados: string[],
     lugares[i * 3 + 1] = y;
     if (peso[i]) lugares[i * 3 + 2] /= peso[i];
   });
-  return { lugares, pedacos, faces: malha, daBolsa, arestas, naFolha: [...vistas.values()].map(({ s, aresta }) => ({ s, aresta })), porLado };
+  const bolsaPronta: Bolsa = { lugares, pedacos, faces: malha, daBolsa, arestas, naFolha: [...vistas.values()].map(({ s, aresta }) => ({ s, aresta })), porLado };
+  if (paredes) bolsaPronta.aberta = { paredes: deParede, abrindo };
+  return bolsaPronta;
 }
 
 // O trecho está dentro do segmento, os dois na mesma reta?
@@ -338,8 +369,99 @@ function normais({ lugares: X, faces, daBolsa }: Bolsa) {
   return n;
 }
 
+// Quanto as metades abrem: a distância para o lado, em partes da distância até a dobra.
+const ABERTURA = 0.55;
+
+// Com a boca aberta o ar escapa, e a mão ajuda: as beiradas são puxadas para os
+// lados enquanto o corpo enche. As paredes têm muitas camadas, então só dobram
+// nas beiradas de verdade.
+function abrir(b: Bolsa): Float64Array[] {
+  const X = b.lugares;
+  const { paredes, abrindo } = b.aberta!;
+  const plano = Array.from({ length: X.length / 3 }, (_, i): P => [X[i * 3], X[i * 3 + 1]]);
+  const reta = ({ a, b: c, lados }: Aresta) => {
+    const r = retaPor(plano[a], plano[c]);
+    return distancia(r, plano[lados[0].ponta]) * distancia(r, plano[lados[1].ponta]) < 0;
+  };
+  const eixos = abrindo.map((x) => retaPor(...x.linha));
+  const noEixo = (x: Aresta) => eixos.some((r) => [x.a, x.b].every((n) => Math.abs(distancia(r, plano[n])) < EPS * 100));
+  const planas = abertas(b).filter(({ x }) => reta(x)).map((d) => ({ ...d, firmeza: noEixo(d.x) ? 0.3 : 1 }));
+
+  // As beiradas em que a parede de fora encontra a de dentro abrem para o lado delas.
+  const beiradas = new Map<number, number>();
+  for (const x of b.arestas) {
+    if (x.lados.length !== 2 || reta(x)) continue;
+    const [p, q] = x.lados.map((l) => paredes[l.face]);
+    if (p.fora === q.fora || p.lado !== q.lado || !p.lado) continue;
+    for (const n of [x.a, x.b]) beiradas.set(n, p.lado * ABERTURA * Math.min(...eixos.map((r) => Math.abs(distancia(r, plano[n])))));
+  }
+
+  // No mesmo lugar do modelo, a parede de fora nunca passa pela de dentro.
+  const donos = new Map<number, Set<Parede["id"]>>();
+  const pares = new Map<string, { fora?: number; dentro?: number; lado: number }>();
+  b.faces.forEach((t, f) => t.forEach((n) => donos.set(n, (donos.get(n) ?? new Set()).add(paredes[f].id))));
+  b.faces.forEach((t, f) => {
+    const { fora, lado } = paredes[f];
+    if (!lado || !b.daBolsa[f]) return;
+    for (const n of t) {
+      if (donos.get(n)!.size > 1) continue;
+      const k = chave(...plano[n], lado);
+      pares.set(k, { ...(pares.get(k) ?? { lado }), [fora ? "fora" : "dentro"]: n });
+    }
+  });
+  const separar = [...pares.values()].flatMap((p) => (p.fora !== undefined && p.dentro !== undefined ? [{ fora: p.fora * 3 + 2, dentro: p.dentro * 3 + 2, lado: p.lado }] : []));
+
+  // O que fica fora da bolsa, como um pé, é uma tábua reta com a parede de fora.
+  const seguem = b.arestas.flatMap(({ lados }) => {
+    const ponta = lados.find((l) => !b.daBolsa[l.face]);
+    const fora = lados.find((l) => b.daBolsa[l.face] && paredes[l.face].fora);
+    return lados.length > 2 && ponta && fora ? [{ a: ponta.ponta, b: fora.ponta, longe: tamanho(menos(plano[ponta.ponta], plano[fora.ponta])) }] : [];
+  });
+  const vizinhas = new Map<number, number[]>();
+  for (const { lados } of b.arestas) {
+    const soltas = lados.map((l) => l.face).filter((f) => !b.daBolsa[f]);
+    for (const f of soltas) vizinhas.set(f, [...(vizinhas.get(f) ?? []), ...soltas]);
+  }
+  const vistas = new Set<number>();
+  const pontas: Tabua[] = [];
+  for (const f of vizinhas.keys()) {
+    if (vistas.has(f)) continue;
+    const parte = new Set([f]);
+    for (const g of parte) for (const h of vizinhas.get(g)!) parte.add(h);
+    parte.forEach((g) => vistas.add(g));
+    const nos = [...new Set([...parte].flatMap((g) => b.faces[g]))];
+    const meio = centroide(nos.map((n) => plano[n]));
+    pontas.push({ nos, ref: nos.map((n) => menos(plano[n], meio)) });
+  }
+
+  const media = b.arestas.reduce((s, x) => s + x.comprimento, 0) / b.arestas.length;
+  const caminho = [X.slice()];
+  for (let q = 1; q <= 300; q++) {
+    const n = normais(b);
+    const passo = 0.0005 / (6 * media * media);
+    for (let i = 0; i < X.length; i++) X[i] += n[i] * passo;
+    for (const [i, alvo] of beiradas) if (X[i * 3 + 2] * Math.sign(alvo) < Math.abs(alvo)) X[i * 3 + 2] += Math.sign(alvo) * 0.0015;
+    for (let r = 0; r < 24; r++) {
+      for (const x of b.arestas) ligar(X, x.a, x.b, x.comprimento, 1, 0.5);
+      for (const d of planas) ligar(X, d.a, d.b, d.longe, 0, d.firmeza);
+      for (const d of seguem) ligar(X, d.a, d.b, d.longe, 0, 0.8);
+      for (const t of pontas) firmar(X, t, 0.6);
+      for (const { fora, dentro, lado } of separar) {
+        const falta = 0.004 - (X[fora] - X[dentro]) * lado;
+        if (falta > 0) {
+          X[fora] += (falta / 2) * lado;
+          X[dentro] -= (falta / 2) * lado;
+        }
+      }
+    }
+    if (q % 3 === 0) caminho.push(X.slice());
+  }
+  return caminho;
+}
+
 // Sopra até encher e devolve o caminho, quadro a quadro.
 export function soprar(b: Bolsa): Float64Array[] {
+  if (b.aberta) return abrir(b);
   const X = b.lugares;
   const dobras = abertas(b).filter(({ x }) => !x.vinco);
   const media = b.arestas.reduce((s, x) => s + x.comprimento, 0) / b.arestas.length;

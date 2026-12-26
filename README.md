@@ -35,7 +35,9 @@ Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animaç
 
 `vincar` dobra até o fim e abre. Com `quanto: 35%`, o papel só dobra um pouco e volta, para marcar um vinco numa parte presa que não chega a achatar.
 
-`inflar` sopra a bolsa fechada do modelo (`soprar.ts`). O motor acha a bolsa pelas dobras: em `parados` vão as abas que ficam presas, e `quanto` diz até onde encher. Depois do sopro o papel é curvo, e só dá para `marcar` (afundar os vales e levantar as montanhas), `virar` e `girar`.
+`inflar` sopra a bolsa de ar do modelo (`soprar.ts`). O motor acha a bolsa pelas dobras: em `parados` vão as abas que ficam presas, e `quanto` diz até onde encher. Depois do sopro o papel é curvo, e só dá para `marcar` (afundar os vales e levantar as montanhas), `virar` e `girar`.
+
+Quando a boca fica aberta e o modelo abre em duas metades, como o pintinho, use `inflar: { sopro: f1.ponta, abrindo: [costas, pes] }`. `sopro` é um canto da abertura, e `abrindo` são as abas que separam as metades. O motor segue os vãos entre as camadas para achar por onde o ar passa e quais camadas formam cada parede (`paredes.ts`), por isso não usa `parados`. As beiradas dessas abas são puxadas para os lados, como a mão faz no papel: é uma aproximação.
 
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
 

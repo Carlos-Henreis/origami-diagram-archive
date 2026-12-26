@@ -325,6 +325,11 @@ class Leitor {
       this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
     }
     if (operacao === "inflar") {
+      if (campos.abrindo !== undefined) {
+        this.lista(campos.abrindo, [...aqui, "abrindo"], (v, c) => this.referencia(v, c, "linha"));
+        if (campos.sopro === undefined) this.erro([...aqui, "abrindo"], 'com "abrindo", diga por onde o ar entra, em "sopro"');
+        if (campos.parados !== undefined) this.erro([...aqui, "parados"], 'com "abrindo", o motor acha sozinho o que fica parado. Tire "parados"');
+      }
       if (campos.sopro !== undefined) this.referencia(campos.sopro, [...aqui, "sopro"], "ponto");
       if (campos.parados !== undefined) this.lista(campos.parados, [...aqui, "parados"], (v, c) => this.referencia(v, c, "linha"));
     }
