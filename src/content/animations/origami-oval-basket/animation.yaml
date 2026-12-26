@@ -1,0 +1,90 @@
+# Cesta oval. "n" é o número do passo no PDF, com os três últimos em 22, 23 e 24.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#f7f4ec", verso: "#5f7f63" }
+cena: { fundo: "#26323b" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.base, ate: borda.topo, nome: meio }
+  - n: 2
+    fazer:
+      - vincar: { levar: canto.sup_esq, ate: meio.esq, trecho: [borda.esquerda, { em: borda.topo, a: 10% }], nome: m1 }
+      - vincar: { levar: canto.inf_esq, ate: meio.esq, trecho: [borda.esquerda, { em: borda.topo, a: 10% }], nome: m2 }
+  - n: 3
+    fazer:
+      - vincar: { levar: borda.topo, ate: m1, nome: c2 }
+      - vincar: { levar: borda.base, ate: m2, nome: b2 }
+  - n: 4
+    fazer:
+      - dobrar: { levar: borda.topo, ate: c2, nome: c1 }
+      - dobrar: { levar: borda.base, ate: b2, nome: b1 }
+  - n: 5
+    fazer:
+      - dobrar: { linha: c2, mover: c1.esq, camadas: todas, nome: r1 }
+      - dobrar: { linha: b2, mover: b1.esq, camadas: todas, nome: r2 }
+  - n: 6
+    fazer:
+      - vincar: { levar: m1.esq, ate: meio.esq, mover: canto.sup_esq, camadas: 1, nome: f1 }
+      - vincar: { levar: m2.esq, ate: meio.esq, mover: canto.inf_esq, camadas: 1, nome: f2 }
+  - n: 7
+    texto: Unfold.
+    fazer:
+      - desdobrar: todas
+  - n: 8
+    fazer:
+      - dobrar: { linha: meio, mover: canto.inf_esq, nome: metade }
+  - n: 10
+    fazer:
+      - vincar: { levar: canto.sup_esq, ate: canto.sup_dir, camadas: 2, trecho: [meio, f1], nome: v8 }
+  - n: 11
+    fazer:
+      - vincar: { linha: { paralela: v8, por: { em: meio, a: 25% } }, mover: canto.sup_esq, camadas: 2, trecho: [meio, f1], nome: v4 }
+      - vincar: { linha: { paralela: v8, por: { em: meio, a: 75% } }, mover: canto.sup_dir, camadas: 2, trecho: [meio, f1], nome: v12 }
+  - n: 12
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: v4, camadas: 2, nome: v2 }
+      - vincar: { levar: borda.direita, ate: v12, camadas: 2, nome: v14 }
+  - n: 13
+    fazer:
+      - dobrar: { levar: borda.esquerda, ate: v2, camadas: 2, nome: v1 }
+      - dobrar: { levar: borda.direita, ate: v14, camadas: 2, nome: v15 }
+  - n: 14
+    fazer:
+      - dobrar: { linha: v2, mover: v1.baixo, camadas: todas, nome: s1 }
+      - dobrar: { linha: v14, mover: v15.baixo, camadas: todas, nome: s2 }
+  - n: 15
+    fazer:
+      - virar: horizontal
+  - n: 16
+    texto: Fold, then unfold everything.
+    fazer:
+      - vincar: { linha: { por: v2.baixo, angulo: 135 }, mover: canto.inf_esq, camadas: todas, trecho: [v2.baixo, f1], nome: d1 }
+      - vincar: { linha: { por: v14.baixo, angulo: 45 }, mover: canto.inf_dir, camadas: todas, trecho: [v14.baixo, f1], nome: d2 }
+      - desdobrar: todas
+      - virar: horizontal
+  # As duas pontas vão juntas. No PDF a segunda repete os passos 17 a 21, mas com as
+  # paredes já em pé ela só fecharia entortando o papel.
+  - n: 17
+    texto: Fold both ends in.
+    fazer:
+      - dobrar: { linha: { paralela: v8, por: v12.cima }, mover: canto.sup_dir, nome: ponta_1 }
+      - dobrar: { linha: { paralela: v8, por: v4.cima }, mover: canto.sup_esq, nome: ponta_2 }
+  - n: 18
+    texto: Fold the edge of both ends, then raise the first side.
+    fazer:
+      # No PDF esta barra é o passo 19. Com o papel ainda plano, é uma dobra comum.
+      - dobrar: { linha: v15, mover: canto.sup_dir, camadas: 1, nome: barra_1 }
+      - dobrar: { linha: v1, mover: canto.sup_esq, camadas: 1, nome: barra_2 }
+      - levantar: { linha: f1 }
+  - n: 20
+    texto: Raise the other side and tuck in the ends.
+    fazer:
+      - levantar: { linha: f2 }
+  - n: 22
+    texto: Shape the rim and fold it in.
+    fazer:
+      - arredondar: { quanto: 100% }
+      - enrolar: { linha: c1 }
+  - n: 23
+    texto: Fold the rim in again.
+    fazer:
+      - enrolar: { linha: c2 }
