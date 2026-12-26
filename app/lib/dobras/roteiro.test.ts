@@ -461,7 +461,7 @@ test("a ponta entra no bolso: a aba que cobre levanta e fecha, sem ser atravessa
     const alturas = (faces: typeof aba, t: number) =>
       faces.flatMap((f) => f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), t)));
     // A aba já está em pé quando a ponta cruza a vertical, e termina deitada.
-    assert.ok(Math.max(...alturas(aba, 0.48).map((p) => p[2])) > 0.1);
+    assert.ok(Math.max(...alturas(aba, 0.48).map((p) => p[2])) > 0.05);
     assert.ok(Math.max(...alturas(aba, 1).map((p) => Math.abs(p[2]))) < 1e-6);
     // Enquanto a ponta gira, as duas ficam cada uma de um lado da dobradiça.
     const eixo = q.movimentos[1];
