@@ -33,6 +33,7 @@ import {
   type Reta,
   type Segmento,
 } from "./plano";
+import { abrirPassagem } from "./passagem";
 import { cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, virarPeca } from "./pecas";
 import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
@@ -71,6 +72,8 @@ export type Quadro = {
   angulo?: number;
   foco?: P;
   noOlho: boolean;
+  // As abas da frente levantam, e o papel de trás passa por baixo delas.
+  porBaixo?: boolean;
   // O papel estica um pouco no caminho, mas termina no lugar certo.
   aproximado?: boolean;
   faces: FaceRoteiro[];
@@ -414,8 +417,10 @@ class Montador {
   private dobra(operacao: "vincar" | "dobrar", campos: Mapa) {
     const tipo = campos.tipo === "montanha" ? "montanha" : "vale";
     const destino = String(campos.destino ?? "").match(/(\d+) e (\d+)/);
+    const deTras = String(campos.camadas ?? "").match(/^(\d+) de tras$/);
     const escolha: Escolha = {
-      camadas: campos.camadas as Escolha["camadas"],
+      camadas: deTras ? Number(deTras[1]) : (campos.camadas as Escolha["camadas"]),
+      deTras: deTras ? true : undefined,
       aba: campos.aba as string | undefined,
       peca: this.peca,
       destino: destino ? [Number(destino[1]), Number(destino[2])] : undefined,
@@ -440,15 +445,18 @@ class Montador {
     let espera: { faces: Face[]; planos: Plano[] } | null = null;
     const gravar = () => {
       if (!espera) return;
-      this.quadro(operacao, espera.faces, {
+      const movimentos = espera.planos.map(({ reta, sentido }): Movimento => ({
+        tipo: "dobra",
+        a: reta.p,
+        n: soma([0, 0], normal(reta.d), sentido),
+        z: tipo === "vale" ? 1 : -1,
+      }));
+      const passagem = deTras && operacao === "dobrar" && tipo === "vale" ? abrirPassagem(espera.faces, movimentos) : null;
+      this.quadro(operacao, passagem?.faces ?? espera.faces, {
         tipo,
         noOlho: campos.tamanho !== undefined,
-        movimentos: espera.planos.map(({ reta, sentido }) => ({
-          tipo: "dobra",
-          a: reta.p,
-          n: soma([0, 0], normal(reta.d), sentido),
-          z: tipo === "vale" ? 1 : -1,
-        })),
+        porBaixo: passagem ? true : undefined,
+        movimentos: passagem?.movimentos ?? movimentos,
         linhas: espera.planos.flatMap((p) => juntar(p.vinco)),
       });
       espera = null;

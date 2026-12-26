@@ -31,6 +31,8 @@ npm test            # testes do leitor e da geometria
 
 Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
+`camadas` conta a partir da frente. Para dobrar só o papel de trás, escreva `camadas: 3 de tras`: ele vem para a frente por baixo das abas, que levantam para dar passagem.
+
 `inflar` sopra a bolsa fechada do modelo (`soprar.ts`). O motor acha a bolsa pelas dobras: em `parados` vão as abas que ficam presas, e `quanto` diz até onde encher. Depois do sopro o papel é curvo, e só dá para `marcar` (afundar os vales e levantar as montanhas), `virar` e `girar`.
 
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.

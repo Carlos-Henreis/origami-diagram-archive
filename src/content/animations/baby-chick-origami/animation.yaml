@@ -1,4 +1,4 @@
-# Pintinho inflável. "n" é o número do passo no PDF. Por enquanto vai até o passo 8.
+# Pintinho inflável. "n" é o número do passo no PDF. Por enquanto vai até o passo 16.
 papel: { proporcao: "1:1", em_cima: lado, frente: "#fff8dc", verso: "#f5c71a" }
 cena: { fundo: "#5b4636" }
 
@@ -36,5 +36,33 @@ passos:
   - n: 8
     texto: Sink both side corners.
     fazer:
-      - afundar: { linha: { em: d1, a: 50%, angulo: 90 }, mover: d1.dir, camadas: 8 }
-      - afundar: { linha: { em: d2, a: 50%, angulo: 90 }, mover: d2.esq, camadas: 8 }
+      - afundar: { linha: { em: d1, a: 50%, angulo: 90 }, mover: d1.dir, camadas: 8, nome: a1 }
+      - afundar: { linha: { em: d2, a: 50%, angulo: 90 }, mover: d2.esq, camadas: 8, nome: a2 }
+  # A ponta da aba desce e leva junto o papel que foi afundado: oito camadas.
+  - n: 9
+    fazer:
+      - dobrar: { linha: { por: { em: meio, a: 50% }, angulo: 22.5 }, mover: { em: meio, a: 10% }, camadas: 8, trecho: [{ em: meio, a: 50% }, a1], nome: o1 }
+      - dobrar: { linha: { por: { em: meio, a: 50% }, angulo: -22.5 }, mover: { em: meio, a: 10% }, camadas: 8, trecho: [{ em: meio, a: 50% }, a2], nome: o2 }
+  - n: 10
+    fazer:
+      - dobrar: { linha: { por: { em: meio, a: 50% }, angulo: 0 }, mover: o1.cima, camadas: 12, trecho: [{ em: meio, a: 50% }, a1], nome: t1 }
+      - dobrar: { linha: { por: { em: meio, a: 50% }, angulo: 0 }, mover: o2.cima, camadas: 12, trecho: [{ em: meio, a: 50% }, a2], nome: t2 }
+  # As laterais vêm de trás e passam por baixo das abas da frente.
+  - n: 11
+    fazer:
+      - dobrar: { linha: { por: o1.ponta, angulo: -67.5 }, mover: pe.cima, camadas: 3 de tras, nome: c1 }
+      - dobrar: { linha: { por: o2.ponta, angulo: 67.5 }, mover: deitado.dir, camadas: 3 de tras, nome: c2 }
+  - n: 12
+    fazer:
+      - dobrar: { linha: { por: canto.sup_dir, angulo: 67.5 }, mover: c1.baixo, camadas: todas, nome: f1 }
+      - dobrar: { linha: { por: canto.sup_dir, angulo: -67.5 }, mover: c2.baixo, camadas: todas, nome: f2 }
+  - n: 13
+    fazer:
+      - virar: horizontal
+  - n: 14
+    fazer:
+      - dobrar: { linha: { por: f1.ponta, angulo: 0 }, mover: canto.sup_dir, camadas: todas, nome: bico }
+  - n: 16
+    texto: Fold the beak approximately as shown.
+    fazer:
+      - dobrar: { linha: { por: { em: meio, a: 85% }, angulo: 0 }, mover: bico.ponta, aba: bico, nome: ponta_bico }

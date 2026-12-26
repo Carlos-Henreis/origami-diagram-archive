@@ -502,3 +502,33 @@ test("afundar: avisa quando o canto está fechado dos dois lados", () => {
   );
   assert.match(erro(base), /fechado dos dois lados/);
 });
+
+test("pintinho: a silhueta de cada passo bate com o PDF", () => {
+  const quadros = modelo("baby-chick-origami").quadros;
+  const depois = (n: number) => fim(quadros.findLast((q) => q.passo === n)!);
+  const w = (Math.SQRT2 - 1) / 2;
+  // Passo 11: as laterais param na altura do meio da folha. Passo 12: viram a ponta.
+  quase(caixa(depois(11)), [-w, w, -Math.SQRT1_2, 0]);
+  const x12 = (Math.SQRT2 - 1) * (Math.SQRT1_2 - Math.SQRT2 / 4);
+  quase(caixa(depois(12)), [-x12, x12, -Math.SQRT1_2, 0]);
+  assert.ok(Math.abs(caixa(depois(14))[2] + 0.4142) < 1e-3);
+});
+
+test("camadas de tras: a lateral passa por baixo das abas, que levantam e fecham", () => {
+  const laterais = modelo("baby-chick-origami").quadros.filter((q) => q.passo === 11);
+  assert.equal(laterais.length, 2);
+  for (const q of laterais) {
+    assert.ok(q.porBaixo);
+    const [lateral, abas] = [0, 1].map((m) => q.faces.filter((f) => f.movimento === m));
+    assert.equal(new Set(lateral.map((f) => f.camadas[0])).size, 3);
+    assert.ok(Math.max(...lateral.map((f) => f.camadas[1])) < Math.min(...abas.map((f) => f.camadas[1])));
+    // Enquanto a lateral gira, as abas estão do outro lado da dobradiça.
+    const eixo = q.movimentos[1];
+    assert.ok(eixo.tipo === "dobra");
+    for (const t of [0.3, 0.5, 0.7]) {
+      const lados = abas.flatMap((f) => f.o.map((p) => mover(q.movimentos, 1, aplicar(f.m, p), t))).map((p) => (p[0] - eixo.a[0]) * eixo.n[0] + (p[1] - eixo.a[1]) * eixo.n[1]);
+      assert.ok(Math.max(...lados) < 1e-6);
+    }
+  }
+  assert.match(erro(arquivo(QUADRADO, "afundar: { linha: { por: centro, angulo: 0 }, mover: canto.topo, camadas: 1 de tras }")), /só funciona em "dobrar" e "vincar"/);
+});

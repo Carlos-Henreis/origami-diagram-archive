@@ -365,8 +365,11 @@ class Leitor {
     this.umDe(campos, "espelhar", ["sim", "nao"], caminho);
 
     const { camadas, tamanho, destino } = campos;
-    if (camadas !== undefined && camadas !== "todas" && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
-      this.erro([...caminho, "camadas"], '"camadas" deve ser um número a partir de 1, ou todas');
+    const deTras = typeof camadas === "string" && /^[1-9]\d* de tras$/.test(camadas);
+    if (deTras && !["dobrar", "vincar"].includes(String(caminho.at(-1)))) {
+      this.erro([...caminho, "camadas"], 'contar as camadas "de tras" só funciona em "dobrar" e "vincar"');
+    } else if (camadas !== undefined && camadas !== "todas" && !deTras && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
+      this.erro([...caminho, "camadas"], '"camadas" deve ser um número a partir de 1, todas, ou contando por trás, como: 3 de tras');
     }
     if (tamanho !== undefined) {
       const lista = Array.isArray(tamanho) ? tamanho : [tamanho];

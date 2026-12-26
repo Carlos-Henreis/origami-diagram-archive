@@ -74,7 +74,7 @@ const DETALHES: Record<string, string> = {
 const VALORES: Record<string, string[]> = {
   tipo: ["vale", "montanha"],
   espelhar: ["sim"],
-  camadas: ["todas", "1", "2", "4"],
+  camadas: ["todas", "1", "2", "4", "2 de tras"],
   por_cima: ["cima", "baixo", "esquerda", "direita"],
   destino: ["entre 1 e 2", "entre 2 e 3"],
   virar: ["horizontal", "vertical"],
