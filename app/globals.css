@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* Celular deitado: tela baixa demais para empilhar animação e controles. */
+@custom-variant deitada (@media (max-height: 500px) and (orientation: landscape));
+
 /*
   Theme palette
   - dark is the product default
