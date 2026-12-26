@@ -21,7 +21,7 @@ export const CAMPOS: Record<string, string[] | null> = {
   encaixar: ["levar", "ate", "linha", "mover", "camadas", "trecho", "bolso", "peca", "nome"],
   // Um canto com a beirada aberta entra como na reversa.
   afundar: ["linha", "canto", "tamanho", "mover", "camadas", "peca", "nome"],
-  inflar: ["sopro", "quanto", "parados"],
+  inflar: ["sopro", "quanto", "parados", "abrindo"],
   marcar: ["vales", "montanhas"],
 };
 

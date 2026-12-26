@@ -87,6 +87,6 @@ test("sugere as peças, os bolsos e o eixo depois do corte", () => {
 });
 
 test("inflar e marcar sugerem campos e nomes", () => {
-  assert.deepEqual(em("      - inflar: { |"), ["sopro", "quanto", "parados"]);
+  assert.deepEqual(em("      - inflar: { |"), ["sopro", "quanto", "parados", "abrindo"]);
   assert.ok(em("      - marcar:\n          vales: [|").includes("d1"));
 });

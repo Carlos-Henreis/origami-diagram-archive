@@ -78,3 +78,7 @@ passos:
     fazer:
       - vincar: { linha: { por: f1.ponta, angulo: 67.5 }, mover: ponta_bico.ponta, tipo: montanha, camadas: todas, quanto: 35%, nome: cabeca }
       - vincar: { linha: cabeca, mover: ponta_bico.ponta, tipo: vale, camadas: todas, quanto: 35% }
+  - n: 19
+    texto: Blow in here to inflate.
+    fazer:
+      - inflar: { sopro: f1.ponta, abrindo: [costas, pes] }
