@@ -321,6 +321,19 @@ class Leitor {
         }));
       }
     }
+    if (operacao === "inflar") {
+      if (campos.sopro !== undefined) this.referencia(campos.sopro, [...aqui, "sopro"], "ponto");
+      if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
+        this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
+      }
+      if (campos.parados !== undefined) this.lista(campos.parados, [...aqui, "parados"], (v, c) => this.referencia(v, c, "linha"));
+    }
+    if (operacao === "marcar") {
+      if (campos.vales === undefined && campos.montanhas === undefined) this.erro(aqui, 'diga o que marcar, em "vales" ou "montanhas"');
+      for (const campo of ["vales", "montanhas"]) {
+        if (campos[campo] !== undefined) this.lista(campos[campo], [...aqui, campo], (v, c) => this.referencia(v, c, "linha"));
+      }
+    }
     if (operacao === "juntar") {
       this.exigir(campos, "peca", aqui);
       this.exigir(campos, "em", aqui);
@@ -336,7 +349,7 @@ class Leitor {
 
     // O nome só vale daqui em diante, por isso é guardado no fim.
     if (campos.nome !== undefined) {
-      const tipo = ["vincar", "dobrar", "reversa"].includes(operacao) ? "linha" : "parte";
+      const tipo = ["vincar", "dobrar", "reversa", "encaixar"].includes(operacao) ? "linha" : "parte";
       this.batizar(campos.nome, tipo, campos.espelhar === "sim", [...aqui, "nome"]);
     }
     return { operacao, campos, linha: this.linhaDe(aqui) };

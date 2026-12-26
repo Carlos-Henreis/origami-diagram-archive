@@ -1,0 +1,91 @@
+# Estrela inflável (octaedro estrelado). "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#e9b44c", verso: "#f6f1e4" }
+cena: { fundo: "#2a2f45" }
+
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.direita, ate: borda.esquerda, nome: pe }
+      - vincar: { levar: borda.topo, ate: borda.base, nome: deitado }
+  - n: 2
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: pe, nome: p1 }
+      - vincar: { levar: borda.direita, ate: pe, nome: p3 }
+      - vincar: { levar: borda.topo, ate: deitado, nome: l1 }
+      - vincar: { levar: borda.base, ate: deitado, nome: l3 }
+      - virar: horizontal
+  - n: 3
+    fazer:
+      - vincar: { levar: canto.sup_esq, ate: centro, nome: c1 }
+      - vincar: { levar: canto.sup_dir, ate: centro, nome: c2 }
+      - vincar: { levar: canto.inf_esq, ate: centro, nome: c3 }
+      - vincar: { levar: canto.inf_dir, ate: centro, nome: c4 }
+  - n: 4
+    fazer:
+      - vincar: { levar: canto.sup_esq, ate: canto.inf_dir, nome: diag1 }
+      - vincar: { levar: canto.sup_dir, ate: canto.inf_esq, nome: diag2 }
+  - n: 5
+    fazer:
+      - vincar: { levar: canto.inf_esq, ate: p3 x l1, nome: m1 }
+  - n: 6
+    fazer:
+      - vincar: { levar: canto.sup_esq, ate: p3 x l3, nome: m2 }
+  - n: 7
+    fazer:
+      - vincar: { levar: canto.sup_dir, ate: p1 x l3, nome: m3 }
+  - n: 8
+    fazer:
+      - vincar: { levar: canto.inf_dir, ate: p1 x l1, nome: m4 }
+  - n: 9
+    fazer:
+      - dobrar: { levar: canto.sup_esq, ate: p1 x l1, nome: q1 }
+      - dobrar: { levar: canto.sup_dir, ate: p3 x l1, nome: q2 }
+      - dobrar: { levar: canto.inf_esq, ate: p1 x l3, nome: q3 }
+      - dobrar: { levar: canto.inf_dir, ate: p3 x l3, nome: q4 }
+  - n: 10
+    fazer:
+      - colapsar:
+          vales: [diag1, diag2]
+          montanhas: [deitado]
+      # O desenho do passo 11 mostra o modelo com a ponta para cima.
+      - girar: { angulo: 180 }
+  # Cada trava tem três dobras. O PDF mostra a primeira nos passos 11 a 13.
+  # A outra aba da frente dobra na mesma altura, e por isso a linha dela é
+  # marcada antes, enquanto a borda ainda está inteira.
+  - n: 11
+    fazer:
+      - vincar: { linha: { em: borda.base, a: 25%, angulo: 90 }, mover: q3.esq, camadas: 2, nome: meia }
+      - dobrar: { linha: { em: borda.base, a: 75%, angulo: 90 }, mover: q4.dir, camadas: 2, nome: aba }
+  - n: 12
+    fazer:
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba.ponta, camadas: 2, trecho: [aba.baixo, aba.ponta], nome: trava }
+  # O bolso é a própria aba: a ponta entra entre as duas metades dela.
+  - n: 13
+    fazer:
+      - encaixar: { linha: { por: trava.baixo, angulo: 45 }, mover: aba.baixo, camadas: 4, trecho: [trava.baixo, aba.baixo], bolso: trava, nome: quina }
+  - n: 14
+    texto: Repeat steps 11-13 on the other three flaps.
+    fazer:
+      - dobrar: { linha: meia, mover: q3.esq, camadas: 2, nome: aba_2 }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba_2.ponta, camadas: 2, trecho: [aba_2.baixo, aba_2.ponta], nome: trava_2 }
+      - encaixar: { linha: { por: trava_2.baixo, angulo: -45 }, mover: aba_2.baixo, camadas: 4, trecho: [trava_2.baixo, aba_2.baixo], bolso: trava_2, nome: quina_2 }
+      - virar: horizontal
+      - vincar: { linha: { em: borda.topo, a: 25%, angulo: 90 }, mover: q2.esq, camadas: 2, nome: meia_tras }
+      - dobrar: { linha: { em: borda.topo, a: 75%, angulo: 90 }, mover: q1.esq, camadas: 2, nome: aba_3 }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba_3.ponta, camadas: 2, trecho: [aba_3.baixo, aba_3.ponta], nome: trava_3 }
+      - encaixar: { linha: { por: trava_3.baixo, angulo: 45 }, mover: aba_3.baixo, camadas: 4, trecho: [trava_3.baixo, aba_3.baixo], bolso: trava_3, nome: quina_3 }
+      - dobrar: { linha: meia_tras, mover: q2.esq, camadas: 2, nome: aba_4 }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba_4.ponta, camadas: 2, trecho: [aba_4.baixo, aba_4.ponta], nome: trava_4 }
+      - encaixar: { linha: { por: trava_4.baixo, angulo: -45 }, mover: aba_4.baixo, camadas: 4, trecho: [trava_4.baixo, aba_4.baixo], bolso: trava_4, nome: quina_4 }
+  - n: 15
+    texto: Blow in at the bottom tip to inflate.
+    fazer:
+      - inflar:
+          sopro: trava_3.baixo
+          parados: [aba, quina, aba_2, quina_2, aba_3, quina_3, aba_4, quina_4]
+  - n: 16
+    texto: Sharpen the creases to enhance the pyramidal form.
+    fazer:
+      - marcar:
+          vales: [pe, deitado, p1, p3, l1, l3]
+          montanhas: [diag1, diag2, c1, c2, c3, c4, m1, m2, m3, m4]

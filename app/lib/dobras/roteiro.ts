@@ -36,6 +36,7 @@ import {
 import { cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, virarPeca } from "./pecas";
 import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
+import { afiar, ate, encherDeAr, lembrar, marcarVincos, paraTela, soprar, type Bolsa, type Malha } from "./soprar";
 import type { Acao, Papel, Problema } from "./tipos";
 
 // O roteiro é tudo de que a tela precisa. Ela só desenha: nenhuma conta de
@@ -64,7 +65,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -85,6 +86,8 @@ export type Quadro = {
   linhas: Segmento[];
   // Passo repetido: a tela pode ir mais rápido.
   repetido?: boolean;
+  // Depois de inflar o papel é curvo, e a tela desenha esta malha no lugar das faces.
+  malha?: Malha;
   desenhos?: Desenho[];
 };
 
@@ -129,6 +132,10 @@ class Montador {
   private peca?: string;
   private juntas = false;
   private feitos = new Map<number, Acao[]>();
+  // O modelo cheio de ar. Daí em diante não há mais faces planas para dobrar.
+  private bolsa?: Bolsa;
+  // De onde veio a bolsa, para não refazer a conta sem precisar.
+  private receita = "";
 
   constructor(papel: Papel) {
     const c = contorno(papel);
@@ -154,6 +161,8 @@ class Montador {
   private fazer({ operacao, campos }: Acao) {
     const mapa = (typeof campos === "object" && campos !== null ? campos : {}) as Mapa;
     this.peca = mapa.peca === undefined ? undefined : String(mapa.peca);
+    if (this.bolsa) return this.depoisDeInflar(operacao, campos, mapa);
+    if (operacao === "marcar") throw new ErroDobra('"marcar" só funciona depois de "inflar"');
     const cortada = this.faces.some((f) => f.peca);
     if (cortada && !this.peca && !["virar", "girar", "ampliar", "desenhar", "repetir"].includes(operacao)) {
       throw new ErroDobra('a folha foi cortada. Diga em qual peça mexer, em "peca"');
@@ -183,6 +192,7 @@ class Montador {
     if (operacao === "colapsar") this.colapsar(mapa);
     if (operacao === "reversa") this.reversa(mapa);
     if (operacao === "repetir") this.repetir(mapa);
+    if (operacao === "inflar") this.inflar(mapa);
     if (operacao === "desenhar") this.desenhar(campos as Mapa[]);
     if (operacao === "ampliar") {
       const l = this.lugares.achar(campos, this.faces);
@@ -655,6 +665,51 @@ class Montador {
     this.parar(r.faces);
   }
 
+  private inflar(campos: Mapa) {
+    const sopro = campos.sopro === undefined ? undefined : this.lugares.ponto(campos.sopro, this.faces);
+    const parados = ((campos.parados as unknown[] | undefined) ?? []).map(String);
+    for (const nome of parados) {
+      if (!this.faces.some((f) => f.abas.includes(nome))) throw new ErroDobra(`"${nome}" é um vinco, e em "parados" vão só abas dobradas`);
+    }
+    const bolsa = encherDeAr(this.faces, juntar(this.vincos), parados, sopro);
+    const quanto = campos.quanto === undefined ? 1 : parseFloat(String(campos.quanto)) / 100;
+    this.receita = JSON.stringify([this.faces, this.vincos, parados, sopro, quanto]);
+    const caminho = lembrar(bolsa, this.receita, () => ate(bolsa, soprar(bolsa), quanto));
+    const malha = paraTela(bolsa, caminho, 22);
+    this.quadro("inflar", [], { aproximado: true, noOlho: campos.quanto !== undefined, malha });
+    this.bolsa = bolsa;
+  }
+
+  private depoisDeInflar(operacao: string, campos: unknown, mapa: Mapa) {
+    const bolsa = this.bolsa!;
+    const parada = () => paraTela(bolsa, [bolsa.lugares], 1);
+    if (operacao === "marcar") {
+      const vincos = (["vales", "montanhas"] as const).flatMap((campo) =>
+        ((mapa[campo] as unknown[] | undefined) ?? []).map((v) => ({
+          nome: String(v),
+          trechos: this.lugares.trechos(String(v)),
+          tipo: campo === "vales" ? (-1 as const) : (1 as const),
+        }))
+      );
+      const fora = marcarVincos(bolsa, vincos);
+      if (fora.length) throw new ErroDobra(`"${fora[0]}" não aparece na parte cheia de ar`);
+      this.receita += JSON.stringify(vincos);
+      const caminho = lembrar(bolsa, this.receita, () => afiar(bolsa));
+      this.quadro("marcar", [], { aproximado: true, malha: paraTela(bolsa, caminho, 14) });
+    } else if (operacao === "virar" || operacao === "girar") {
+      const eixo = campos === "vertical" ? "vertical" : "horizontal";
+      this.quadro(operacao, [], { malha: parada(), ...(operacao === "virar" ? { eixo } : { angulo: Number(mapa.angulo) }) });
+      this.receita += operacao + (operacao === "virar" ? eixo : mapa.angulo);
+      const t = (-Number(mapa.angulo) * Math.PI) / 180;
+      const X = bolsa.lugares;
+      for (let i = 0; i < X.length; i += 3) {
+        const [x, y, z] = [X[i], X[i + 1], X[i + 2]];
+        if (operacao === "girar") X.set([x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t), z], i);
+        else X.set(eixo === "horizontal" ? [-x, y, -z] : [x, -y, -z], i);
+      }
+    } else throw new ErroDobra('depois de "inflar", só dá para "marcar", "virar" e "girar"');
+  }
+
   private cortar(campos: Mapa) {
     const reta = this.linhaDescrita(campos.linha);
     const r = cortar(this.faces, reta, (campos.pecas as unknown[]).map(String) as [string, string]);
@@ -684,9 +739,15 @@ class Montador {
 
   private encaixar(campos: Mapa) {
     const { reta, sentido } = this.onde(campos);
-    const escolha: Escolha = { camadas: campos.camadas as Escolha["camadas"], peca: this.peca };
+    const escolha: Escolha = {
+      camadas: campos.camadas as Escolha["camadas"],
+      peca: this.peca,
+      entre: campos.trecho ? this.limites(reta, campos.trecho as unknown[]) : undefined,
+    };
+    const antes = this.faces;
+    const nome = campos.nome && !this.repetindo ? String(campos.nome) : undefined;
     const plano = planejar(this.faces, reta, sentido, "vale", escolha);
-    const r = encaixar(plano, String(campos.bolso));
+    const r = encaixar(plano, String(campos.bolso), nome);
     const emendas = r.tiras.flatMap((a, i) =>
       r.tiras.flatMap((b, j): [number, number, P, P][] => {
         if (i === j || a.movimento === undefined || b.movimento === undefined || !mesmaMatriz(a.m, b.m)) return [];
@@ -694,7 +755,8 @@ class Montador {
         return s ? [[i, j, ...s]] : [];
       })
     );
-    this.quadro("encaixar", r.tiras, { tipo: "vale", movimentos: r.movimentos, linhas: juntar(plano.vinco), emendas });
+    if (nome) this.lugares.batizar(nome, plano.vincoNaFolha, antes, plano.movem);
+    this.quadro("encaixar", r.tiras, { tipo: "vale", aproximado: r.aproximado, movimentos: r.movimentos, linhas: juntar(plano.vinco), emendas });
     this.vincos.push(...plano.vincoNaFolha);
     this.parar(r.faces);
   }

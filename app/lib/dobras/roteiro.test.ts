@@ -383,3 +383,86 @@ test("espelhar dobra os dois lados ao mesmo tempo quando eles não se tocam", ()
   // Com abas grandes, uma passaria pela outra: são duas dobras seguidas.
   assert.equal(quadros("[60%, 60%]").length, 2);
 });
+
+// ---------- papel inflado ----------
+
+const ESTRELA = "3-d-inflatable-origami-star-stellated-octahedron";
+type Ponto = [number, number, number];
+const nosDe = (m: number[]): Ponto[] => Array.from({ length: m.length / 3 }, (_, i) => [m[i * 3] / 1e4, m[i * 3 + 1] / 1e4, m[i * 3 + 2] / 1e4]);
+const longe = (a: Ponto, b: Ponto) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+// Quanto o papel esticou e encolheu num momento, comparado com o hexágono plano.
+function esticada(q: Quadro, base: Ponto[], momento: number) {
+  const { cantos, triangulos, momentos } = q.malha!;
+  const nos = nosDe(momentos[momento]);
+  let maior = 0;
+  for (const t of triangulos) {
+    t.forEach((c, i) => {
+      const [a, b] = [cantos[c][0], cantos[t[(i + 1) % 3]][0]];
+      const plano = Math.hypot(base[a][0] - base[b][0], base[a][1] - base[b][1]);
+      maior = Math.max(maior, longe(nos[a], nos[b]) / plano - 1);
+    });
+  }
+  return maior;
+}
+
+test("estrela: as quatro travas fecham o hexágono do passo 15", () => {
+  const encaixes = modelo(ESTRELA).quadros.filter((x) => x.acao === "encaixar");
+  assert.deepEqual(encaixes.map((x) => x.passo), [13, 14, 14, 14]);
+  const q = encaixes.at(-1)!;
+  quase(caixa(fim(q)), [-0.125, 0.125, -0.5, 0]);
+});
+
+test("estrela: o papel infla e chega ao octaedro estrelado sem esticar", () => {
+  const quadros = modelo(ESTRELA).quadros;
+  const [inflar, marcar] = [quadros.at(-2)!, quadros.at(-1)!];
+  assert.deepEqual([inflar.acao, marcar.acao], ["inflar", "marcar"]);
+  const base = nosDe(inflar.malha!.momentos[0]);
+  for (let i = 0; i < inflar.malha!.momentos.length; i++) assert.ok(esticada(inflar, base, i) < 0.08, `momento ${i}: esticou ${esticada(inflar, base, i)}`);
+  assert.ok(esticada(marcar, base, marcar.malha!.momentos.length - 1) < 0.01);
+
+  // A estrela de aresta 1/4: seis fundos num octaedro e oito pontas num cubo.
+  const nos = nosDe(marcar.malha!.momentos.at(-1)!);
+  const centro = [0, 1, 2].map((k) => (Math.min(...nos.map((p) => p[k])) + Math.max(...nos.map((p) => p[k]))) / 2) as Ponto;
+  const raio = Math.sqrt(3) * (0.25 / Math.SQRT2) * (2 / 3);
+  const pontas = nos.filter((p) => Math.abs(longe(p, centro) - raio) < 0.004);
+  const separadas = pontas.filter((p, i) => pontas.findIndex((q) => longe(p, q) < 0.05) === i);
+  assert.equal(separadas.length, 8);
+  assert.ok(nos.every((p) => longe(p, centro) < raio + 0.004));
+});
+
+test("inflar: enche até onde pediram, e depois só marca, vira e gira", () => {
+  const texto = readFileSync(`src/content/animations/${ESTRELA}/animation.yaml`, "utf8");
+  const ate15 = texto.slice(0, texto.indexOf("  - n: 16"));
+  const largura = (t: string) => {
+    const z = nosDe(montar(t).quadros.at(-1)!.malha!.momentos.at(-1)!).map((p) => p[2]);
+    return Math.max(...z) - Math.min(...z);
+  };
+  assert.ok(largura(ate15.replace("- inflar:", "- inflar:\n          quanto: 30%")) < largura(ate15) * 0.8);
+  assert.match(erro(ate15 + "  - n: 16\n    fazer:\n      - vincar: { levar: canto.sup_esq, ate: centro }"), /depois de "inflar", só dá para/);
+  assert.match(erro(ate15 + "  - n: 16\n    fazer:\n      - marcar: { vales: [pe], montanhas: [pe] }"), /marcado ao contrário/);
+  // Virar uma vez e voltar deixa cada nó onde estava.
+  const viradas = montar(ate15 + "  - n: 16\n    fazer:\n      - virar: horizontal\n      - virar: horizontal\n      - virar: vertical").quadros;
+  assert.deepEqual(viradas.at(-1)!.malha!.momentos[0], viradas.at(-3)!.malha!.momentos[0]);
+});
+
+test("inflar: avisa quando não há bolsa de ar", () => {
+  assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: canto.base, nome: m }", "inflar: { quanto: 50% }")), /não há bolsa de ar fechada/);
+  assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: canto.base, nome: m }", "inflar: { parados: [m] }")), /vão só abas dobradas/);
+  assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: canto.base, nome: m }", "marcar: { vales: [m] }")), /só funciona depois de "inflar"/);
+});
+
+test("encaixar: com a boca na própria dobra, a ponta entra entre as metades da aba", () => {
+  for (const q of modelo(ESTRELA).quadros.filter((x) => x.acao === "encaixar")) {
+    // As metades da aba: a de cima abre a boca, e a de baixo não sai do lugar.
+    const lugarDe = (f: Quadro["faces"][number], t: number) => f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), t));
+    const pontas = q.faces.filter((f) => f.movimento !== undefined && lugarDe(f, 0.3).some((p, i) => Math.hypot(p[0] - lugarDe(f, 1)[i][0], p[1] - lugarDe(f, 1)[i][1]) > 0.04));
+    assert.ok(pontas.length > 0);
+    const alto = Math.max(...q.faces.filter((f) => !pontas.includes(f)).flatMap((f) => lugarDe(f, 0.4).map((p) => p[2])));
+    assert.ok(alto > 0.03, `a boca abriu ${alto}`);
+    // No fim há duas camadas da aba por cima da ponta e duas por baixo.
+    const triangulo = (f: Quadro["faces"][number]) => lugarDe(f, 1).map(([x, y]): P => [x, y]);
+    const acima = q.faces.filter((f) => !pontas.includes(f) && f.camadas[1] > pontas[0].camadas[1] && sobrepoe(triangulo(f), triangulo(pontas[0])));
+    assert.equal(new Set(acima.map((f) => f.camadas[1])).size, 2);
+  }
+});

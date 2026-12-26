@@ -10,6 +10,7 @@ type Cena = ReturnType<typeof criarCena>;
 function titulo({ acao, tipo }: Quadro) {
   const lado = tipo === "montanha" ? "mountain" : "valley";
   if (acao === "vincar") return `Fold and unfold (${lado})`;
+  if (acao === "encaixar") return "Insert into pocket";
   if (acao === "dobrar") return tipo === "montanha" ? "Mountain fold" : "Valley fold";
   if (acao === "prega") return "Pleat fold";
   if (acao === "virar") return "Turn the paper over";
@@ -18,11 +19,12 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "achatar") return "Open and squash";
   if (acao === "cortar") return "Cut along the line";
   if (acao === "juntar") return "Place one piece on the other";
-  if (acao === "encaixar") return "Tuck into the pocket";
   if (acao === "virarPeca") return "Turn one piece over";
   if (acao === "girarPeca") return "Rotate one piece";
   if (acao === "reversa") return "Inside reverse fold";
   if (acao === "colapsar") return "Collapse along the creases";
+  if (acao === "inflar") return "Blow to inflate";
+  if (acao === "marcar") return "Sharpen the creases";
   if (acao === "desenhar") return "Draw the details";
   return "Enlarged view";
 }

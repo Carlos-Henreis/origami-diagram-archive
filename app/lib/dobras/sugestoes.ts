@@ -28,6 +28,8 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   juntar: ["juntar: { peca: ${}, em: ${} }", "põe uma peça sobre a outra"],
   encaixar: ["encaixar: { peca: ${}, linha: ${}, mover: ${}, camadas: ${}, bolso: ${} }", "dobra e enfia no bolso"],
   reversa: ["reversa: { linha: ${}, mover: ${}, camadas: ${} }", "a ponta entra no meio das camadas"],
+  inflar: ["inflar: { quanto: ${100%}, parados: [${}] }", "sopra a bolsa de ar"],
+  marcar: ["marcar: { vales: [${}], montanhas: [${}] }", "afia os vincos depois do sopro"],
   colapsar: ["colapsar: { vales: [${}], montanhas: [${}] }", "fecha vários vincos juntos"],
 };
 
@@ -62,6 +64,9 @@ const DETALHES: Record<string, string> = {
   por_cima: "lado que fica na frente",
   peca: "em qual peça mexer",
   pecas: "nomes das duas partes",
+  sopro: "por onde soprar",
+  quanto: "até onde encher",
+  parados: "abas que não enchem",
   bolso: "a aba que cobre a ponta",
 };
 
@@ -78,10 +83,11 @@ const VALORES: Record<string, string[]> = {
   proporcao: ['"1:1"', '"1:2"', '"2:1"', '"1:√2"'],
   tamanho: ["5%", "10%", "15%"],
   a: ["25%", "50%", "75%"],
+  quanto: ["100%", "75%", "50%"],
   angulo: ["45", "90", "135", "180"],
 };
 
-const SO_LINHA = new Set(["paralela", "encostar_em", "vales", "montanhas", "linha"]);
+const SO_LINHA = new Set(["paralela", "encostar_em", "vales", "montanhas", "linha", "parados"]);
 const REFERENCIAS = new Set([
   "levar",
   "ate",
@@ -92,13 +98,14 @@ const REFERENCIAS = new Set([
   "em",
   "aba",
   "bolso",
+  "sopro",
   "abrindo",
   "ampliar",
   ...SO_LINHA,
 ]);
 
 // Listas de referências que também podem ser escritas uma por linha.
-const LISTAS = new Set(["vales", "montanhas", "abrindo", "em"]);
+const LISTAS = new Set(["vales", "montanhas", "abrindo", "em", "parados"]);
 
 type Bloco = { abre: "{" | "["; chave: string | null; atual: string | null; usadas: Set<string>; inicio: number };
 type Lugar = { caminho: string[]; papel: "chave" | "valor"; campo: string | null; usadas: Set<string>; trecho: string };

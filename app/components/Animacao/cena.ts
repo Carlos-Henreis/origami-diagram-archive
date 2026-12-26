@@ -23,6 +23,7 @@ import {
 import { avanco, mover, type V } from "../../lib/dobras/movimento";
 import { aplicar, soma, type P } from "../../lib/dobras/plano";
 import type { Desenho, Quadro, Roteiro } from "../../lib/dobras/roteiro";
+import type { Malha } from "../../lib/dobras/soprar";
 
 // Desenha o roteiro. O tempo entra de fora, então dá para pausar, voltar e
 // arrastar a barra sem guardar nada aqui.
@@ -47,6 +48,8 @@ const DURACAO: Record<Quadro["acao"], number> = {
   cortar: 1.6,
   juntar: 2,
   encaixar: 3.2,
+  inflar: 5,
+  marcar: 3.2,
   virarPeca: 1.6,
   girarPeca: 1.2,
   desenhar: 2.5,
@@ -54,6 +57,7 @@ const DURACAO: Record<Quadro["acao"], number> = {
 
 const suave = (p: number) => p * p * (3 - 2 * p);
 const mistura = (a: number, b: number, p: number) => a + (b - a) * p;
+const escalarV = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const limitar = (v: number) => Math.max(0, Math.min(1, v));
 
 // Passos repetidos passam mais rápido.
@@ -99,6 +103,27 @@ function posicionar(q: Quadro, e: number) {
       return [r[0] + s[0], r[1] + s[1], r[2] + s[2]];
     };
   });
+}
+
+// O papel inflado, num instante: cada canto com a sua normal, e a camada dele
+// levada para fora.
+function curvar({ cantos, triangulos, momentos }: Malha, e: number) {
+  const x = Math.min(momentos.length - 1, Math.max(0, e * (momentos.length - 1)));
+  const [a, b] = [momentos[Math.floor(x)], momentos[Math.ceil(x)]];
+  const k = x % 1;
+  const lugares = cantos.map(([no]) => [0, 1, 2].map((j) => mistura(a[no * 3 + j], b[no * 3 + j], k) / 1e4) as V);
+  const normais = cantos.map((): V => [0, 0, 0]);
+  for (const t of triangulos) {
+    const [p, q, r] = t.map((i) => lugares[i]);
+    const [u, v] = [q.map((w, j) => w - p[j]), r.map((w, j) => w - p[j])];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const i of t) for (let j = 0; j < 3; j++) normais[i][j] += n[j];
+  }
+  for (const n of normais) {
+    const l = Math.hypot(...n) || 1;
+    for (let j = 0; j < 3; j++) n[j] /= l;
+  }
+  return { pontos: lugares.map((p, i) => p.map((v, j) => v + normais[i][j] * cantos[i][1] * FOLGA) as V), normais };
 }
 
 function criarMalha(cor: string) {
@@ -196,6 +221,7 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
       return { centro: new Vector3(foco.p[0], foco.p[1], 0), tamanho: new Vector3(0.34, 0.34, 0) };
     }
     const pontos = [0, 1].flatMap((e) => {
+      if (q.malha) return curvar(q.malha, e).pontos;
       const f = posicionar(q, e);
       return q.faces.flatMap((face, i) => face.o.map((p) => f[i](p)));
     });
@@ -220,9 +246,23 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
     const e = avanco(q.acao, p);
     const inteiro = q.acao === "virar" || q.acao === "girar";
     const onde = posicionar(q, inteiro ? 0 : e);
+    const curva = q.malha && curvar(q.malha, e);
 
     const triangulos: number[] = [];
     const invertidos: number[] = [];
+    const luz: [number[], number[]] = [[], []];
+    if (q.malha && curva) {
+      for (const [a, b, c] of q.malha.triangulos) {
+        for (const i of [a, b, c]) {
+          triangulos.push(...curva.pontos[i]);
+          luz[0].push(...curva.normais[i]);
+        }
+        for (const i of [a, c, b]) {
+          invertidos.push(...curva.pontos[i]);
+          luz[1].push(...curva.normais[i].map((v) => -v));
+        }
+      }
+    }
     q.faces.forEach((f, k) => {
       const v = f.o.map(onde[k]);
       for (let j = 2; j < v.length; j++) {
@@ -232,8 +272,13 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
     });
     trocar(frente.geometry, "position", triangulos);
     trocar(verso.geometry, "position", invertidos);
-    frente.geometry.computeVertexNormals();
-    verso.geometry.computeVertexNormals();
+    if (curva) {
+      trocar(frente.geometry, "normal", luz[0]);
+      trocar(verso.geometry, "normal", luz[1]);
+    } else {
+      frente.geometry.computeVertexNormals();
+      verso.geometry.computeVertexNormals();
+    }
 
     // A linha some quando a dobra passa da metade: dali em diante há papel em cima.
     dobra.visible = q.linhas.length > 0 && (q.acao === "vincar" || e < 0.5);
@@ -273,6 +318,26 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
         for (const v of [0, 1, 2, 0, 2, 3]) {
           pontos.push(...c[v]);
           cores.push(cor.r, cor.g, cor.b);
+        }
+      }
+    }
+    if (q.malha && curva) {
+      for (const risco of q.malha.riscos) {
+        // Dobrado, o vinco é um contorno escuro. Aberto, só a marca clara.
+        const reto = risco.reduce((s, [a, , c]) => s + (c === undefined ? -1 : escalarV(curva.normais[a], curva.normais[c])), 0) / risco.length;
+        const cor = reto > 0.95 ? corVinco : corBorda;
+        for (const r of risco) {
+          for (let l = 0; l < r.length; l += 2) {
+            const [a, b, n] = [curva.pontos[r[l]], curva.pontos[r[l + 1]], curva.normais[r[l]]];
+            const d = b.map((v, j) => v - a[j]);
+            const m = [n[1] * d[2] - n[2] * d[1], n[2] * d[0] - n[0] * d[2], n[0] * d[1] - n[1] * d[0]];
+            const t = meiaLinha / (Math.hypot(...m) || 1);
+            const c = [[a, 1], [a, -1], [b, -1], [b, 1]].map(([p, s]) => (p as V).map((v, j) => v + m[j] * t * (s as number)));
+            for (const v of [0, 1, 2, 0, 2, 3]) {
+              pontos.push(...c[v]);
+              cores.push(cor.r, cor.g, cor.b);
+            }
+          }
         }
       }
     }
