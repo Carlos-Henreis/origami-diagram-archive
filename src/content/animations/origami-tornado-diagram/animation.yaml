@@ -1,0 +1,57 @@
+# Tornado, de Kevin Hutson. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: ponta, frente: "#3f86a6", verso: "#f4f6f7" }
+cena: { fundo: "#26323b" }
+passos:
+  - n: 1
+    fazer:
+      - virar: horizontal
+  - n: 2
+    fazer:
+      - vincar: { levar: canto.direita, ate: canto.esquerda, nome: eixo }
+  - n: 3
+    fazer:
+      - vincar: { levar: borda.inf_esq, ate: eixo, mover: canto.esquerda, nome: v_esq, espelhar: sim }
+  - n: 4
+    fazer:
+      - dobrar: { linha: { por: [v_esq.cima, v_dir.cima] }, mover: canto.topo, nome: topo }
+  - n: 5
+    fazer:
+      - dobrar: { linha: v_esq, mover: canto.esquerda, camadas: todas, nome: lado_esq, espelhar: sim }
+  - n: 7
+    fazer:
+      - vincar: { linha: { por: { em: lado_esq, a: 50% }, angulo: 0 }, mover: canto.base, camadas: todas, nome: h4 }
+  - n: 8
+    fazer:
+      - vincar: { linha: { por: { em: lado_esq, a: 75% }, angulo: 0 }, mover: canto.base, camadas: todas, nome: h2 }
+      - vincar: { linha: { por: { em: lado_esq, a: 25% }, angulo: 0 }, mover: canto.base, camadas: todas, nome: h6 }
+  - n: 9
+    fazer:
+      - vincar: { linha: { por: { em: lado_esq, a: 87.5% }, angulo: 0 }, mover: canto.base, camadas: todas, nome: h1 }
+      - vincar: { linha: { por: { em: lado_esq, a: 62.5% }, angulo: 0 }, mover: canto.base, camadas: todas, nome: h3 }
+      - vincar: { linha: { por: { em: lado_esq, a: 37.5% }, angulo: 0 }, mover: canto.base, camadas: todas, nome: h5 }
+      - vincar: { linha: { por: { em: lado_esq, a: 12.5% }, angulo: 0 }, mover: canto.base, camadas: todas, nome: h7 }
+      - virar: horizontal
+  - n: 10
+    texto: Pleat fold.
+    fazer:
+      - dobrar: { linha: { por: h1.dir, angulo: -4.9 }, mover: topo.dir, camadas: todas, nome: d1 }
+  - n: 11
+    fazer:
+      - dobrar: { linha: h1, mover: topo.dir, aba: d1, nome: p1 }
+  - n: 12
+    texto: Repeat the pleat folds in the following steps (except the last step).
+    fazer:
+      - dobrar: { linha: { por: h2.esq, angulo: 5.7 }, mover: topo.esq, camadas: todas, nome: d2 }
+      - dobrar: { linha: h2, mover: topo.esq, aba: d2, nome: p2 }
+      - dobrar: { linha: { por: h3.dir, angulo: -6.8 }, mover: topo.dir, camadas: todas, nome: d3 }
+      - dobrar: { linha: h3, mover: topo.dir, aba: d3, nome: p3 }
+      - dobrar: { linha: { por: h4.esq, angulo: 8.4 }, mover: topo.esq, camadas: todas, nome: d4 }
+      - dobrar: { linha: h4, mover: topo.esq, aba: d4, nome: p4 }
+      - dobrar: { linha: { por: h5.dir, angulo: -11 }, mover: topo.dir, camadas: todas, nome: d5 }
+      - dobrar: { linha: h5, mover: topo.dir, aba: d5, nome: p5 }
+      - dobrar: { linha: { por: h6.esq, angulo: 15.6 }, mover: topo.esq, camadas: todas, nome: d6 }
+      - dobrar: { linha: h6, mover: topo.esq, aba: d6, nome: p6 }
+  # O 14 e o 15 são opcionais no PDF, então a animação termina aqui.
+  - n: 13
+    fazer:
+      - girar: { angulo: 14 }

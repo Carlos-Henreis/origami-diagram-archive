@@ -1,0 +1,37 @@
+# Kabuto, o capacete samurai. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: ponta, frente: "#f3e6c8", verso: "#b3262e" }
+cena: { fundo: "#1f2a38" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: canto.esquerda, ate: canto.direita, nome: eixo }
+  - n: 2
+    fazer:
+      - dobrar: { levar: canto.topo, ate: canto.base, nome: aba }
+  - n: 3
+    fazer:
+      - dobrar: { levar: canto.esquerda, ate: canto.base, camadas: todas, nome: lado_esq, espelhar: sim }
+  - n: 4
+    fazer:
+      - dobrar: { levar: lado_esq.ponta, ate: centro, camadas: 2, nome: pontas }
+  - n: 5
+    fazer:
+      - dobrar: { levar: centro, ate: pontas.esq, camadas: 2, trecho: [{ em: pontas, a: 50% }, lado_esq], nome: chifre_esq, espelhar: sim }
+  - n: 6
+    fazer:
+      - dobrar: { linha: { por: { em: pontas, a: 50% }, angulo: -22.5 }, mover: pontas.esq, camadas: 2, trecho: [{ em: pontas, a: 50% }, lado_esq], nome: orelha_esq, espelhar: sim }
+  - n: 7
+    fazer:
+      - dobrar: { linha: { por: { em: eixo, a: 62.5% }, angulo: 0 }, mover: canto.topo, camadas: 1, nome: testa }
+  - n: 8
+    fazer:
+      - dobrar: { linha: { por: { em: pontas, a: 50% }, angulo: 0 }, mover: testa.esq, camadas: 2, nome: faixa }
+  - n: 9
+    fazer:
+      - virar: horizontal
+  - n: 10
+    fazer:
+      - dobrar: { levar: canto.base, ate: centro, camadas: 1, nome: costas }
+  - n: 11
+    fazer:
+      - virar: horizontal

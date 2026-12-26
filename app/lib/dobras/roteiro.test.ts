@@ -589,3 +589,18 @@ test("inflar com abrindo: precisa do sopro, e de um canto da abertura", () => {
   assert.match(erro(texto.replace("[costas, pes]", "[costas, pes], parados: [bico]")), /Tire "parados"/);
   assert.match(erro(texto.replace("[costas, pes]", "[cabeca]")), /vão só abas dobradas/);
 });
+
+test("kabuto: a silhueta bate com o PDF", () => {
+  const quadros = modelo("kabuto-samurai-helmet-traditional-origami").quadros;
+  const q = Math.SQRT1_2 / 2;
+  // Com as pontas dobradas para fora, as orelhas passam da beirada do losango.
+  quase(caixa(fim(quadros.findLast((x) => x.passo === 6)!)), [-q, q, -2 * q, 0]);
+  quase(caixa(fim(quadros.at(-1)!)), [-q, q, -q, 0]);
+});
+
+test("tornado: seis pregas, com o topo reto no fim e a ponta no lugar", () => {
+  const quadros = modelo("origami-tornado-diagram").quadros;
+  assert.equal(quadros.filter((q) => q.acao === "dobrar" && q.passo >= 10).length, 12);
+  const [x0, x1, y0, y1] = caixa(fim(quadros.findLast((q) => q.acao === "dobrar")!));
+  assert.ok(y1 - y0 < 0.75 && y0 > -0.7072 && x1 - x0 < 0.85);
+});
