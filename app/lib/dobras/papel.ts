@@ -184,6 +184,11 @@ export function planejar(
     sementes = ligacoes.filter((l) => l.ordem <= camadas);
   }
 
+  // Duas faces presas em cima da própria reta giram em volta dela, então uma não puxa a outra.
+  const presas = (a: Face, b: Face) => {
+    const s = fronteira(a, b);
+    return s !== null && s.some((p) => Math.abs(distancia(reta, aplicar(a.m, p))) > EPS * 10);
+  };
   // Tudo que está preso às sementes, do lado que se move, vai junto.
   const movem = new Set<number>(sementes.map((l) => l.i));
   if (camadas === "todas" && !escolha.entre) partes.forEach((p, i) => p.move && movem.add(i));
@@ -193,7 +198,7 @@ export function planejar(
     while (fila.length) {
       const i = fila.pop()!;
       partes.forEach((p, k) => {
-        if (!p.move || movem.has(k) || !vizinhas(partes[i].move!, p.move)) return;
+        if (!p.move || movem.has(k) || !presas(partes[i].move!, p.move)) return;
         const presa = ligacoes.find((l) => l.i === k && !livres.has(l));
         if (presa) {
           const daqui = Math.max(...sementes.map((l) => l.ordem));

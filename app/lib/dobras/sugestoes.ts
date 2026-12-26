@@ -24,6 +24,7 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   desenhar: ['desenhar:\n    - { circulo: [${50%}, ${50%}], raio: ${3%}, cor: "${#1a1a1a}" }', "rosto, botões"],
   puxar: ["puxar: { aba: ${}, abrindo: [${}] }", "puxa uma aba para fora"],
   achatar: ["achatar: { canto: ${}, tamanho: [${6%}, ${12%}] }", "abre e achata a prega"],
+  reversa: ["reversa: { linha: ${}, mover: ${}, camadas: ${} }", "a ponta entra no meio das camadas"],
   colapsar: ["colapsar: { vales: [${}], montanhas: [${}] }", "fecha vários vincos juntos"],
 };
 
@@ -235,7 +236,7 @@ function nomesAte(texto: string, pos: number) {
 function partesDe(operacao: string | undefined) {
   if (operacao === "prega") return ["esq", "dir", "ombro_esq", "ombro_dir"];
   const pontas = ["esq", "dir", "cima", "baixo"];
-  return operacao === "dobrar" ? ["ponta", ...pontas] : pontas;
+  return operacao === "dobrar" || operacao === "reversa" ? ["ponta", ...pontas] : pontas;
 }
 
 function referencias(texto: string, pos: number, campo: string, trecho: string, palavra: string): Opcao[] {
@@ -335,7 +336,7 @@ function chaves(lugar: Lugar, tracoAntes: boolean): Opcao[] {
     const jeito = ["levar", "linha", "canto"].find((c) => usadas.has(c));
     const fora = new Set(["levar", "ate", "linha", "canto", "tamanho"]);
     const cabem: Record<string, string[]> = { levar: ["ate"], linha: [], canto: ["tamanho"] };
-    const dobra = pai === "vincar" || pai === "dobrar";
+    const dobra = pai === "vincar" || pai === "dobrar" || pai === "reversa";
     return campos(lista.filter((c) => !dobra || !jeito || !fora.has(c) || cabem[jeito].includes(c)));
   }
   // Sobra um ponto no meio de uma linha: { em: borda.topo, a: 30% }.

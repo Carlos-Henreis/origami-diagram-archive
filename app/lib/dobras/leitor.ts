@@ -265,6 +265,10 @@ class Leitor {
     this.camposComuns(campos, aqui);
 
     if (operacao === "vincar" || operacao === "dobrar") this.lerDobra(operacao, campos, aqui);
+    if (operacao === "reversa") {
+      this.lerDobra(operacao, campos, aqui);
+      this.exigir(campos, "camadas", aqui);
+    }
     if (operacao === "prega") {
       this.exigir(campos, "encostar_em", aqui, (v, c) => this.referencia(v, c, "linha"));
       this.exigir(campos, "tamanho", aqui);
@@ -310,7 +314,7 @@ class Leitor {
 
     // O nome só vale daqui em diante, por isso é guardado no fim.
     if (campos.nome !== undefined) {
-      const tipo = operacao === "vincar" || operacao === "dobrar" ? "linha" : "parte";
+      const tipo = ["vincar", "dobrar", "reversa"].includes(operacao) ? "linha" : "parte";
       this.batizar(campos.nome, tipo, campos.espelhar === "sim", [...aqui, "nome"]);
     }
     return { operacao, campos, linha: this.linhaDe(aqui) };
@@ -350,7 +354,8 @@ class Leitor {
       campos.canto !== undefined,
     ].filter(Boolean).length;
     if (formas !== 1) {
-      this.erro(caminho, `diga onde ${operacao} de um jeito só: "levar" e "ate", "linha", ou "canto" e "tamanho"`);
+      const levar = operacao === "reversa" ? "" : '"levar" e "ate", ';
+      this.erro(caminho, `diga onde ${operacao === "reversa" ? "fazer a reversa" : operacao} de um jeito só: ${levar}"linha", ou "canto" e "tamanho"`);
     }
 
     if (campos.levar !== undefined || campos.ate !== undefined) {
@@ -364,7 +369,7 @@ class Leitor {
     }
     if (campos.linha !== undefined) {
       this.linha(campos.linha, [...caminho, "linha"]);
-      if (operacao === "dobrar" && campos.mover === undefined && campos.aba === undefined) {
+      if (operacao !== "vincar" && campos.mover === undefined && campos.aba === undefined) {
         this.erro(caminho, 'com "linha", diga também qual parte se move, em "mover"');
       }
     }

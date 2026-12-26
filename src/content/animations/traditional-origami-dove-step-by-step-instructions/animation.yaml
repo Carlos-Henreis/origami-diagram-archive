@@ -1,0 +1,43 @@
+# Pomba tradicional. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#7fa6c9", verso: "#f7f4ec" }
+cena: { fundo: "#24405a" }
+passos:
+  - n: 1
+    fazer:
+      - dobrar: { levar: canto.sup_dir, ate: canto.inf_esq, nome: diagonal }
+  - n: 2
+    fazer:
+      - dobrar: { levar: canto.sup_esq, ate: canto.inf_dir, camadas: todas, nome: lombada }
+  - n: 3
+    fazer:
+      - dobrar: { levar: canto.sup_esq, ate: canto.inf_esq, camadas: 2, nome: meio }
+  - n: 4
+    fazer:
+      - vincar: { levar: { em: lombada, a: 50% }, ate: meio.baixo, mover: meio.baixo, camadas: 4, trecho: [meio, borda.base], nome: peito }
+  - n: 5
+    fazer:
+      - reversa: { linha: peito, mover: meio.baixo, camadas: 4 }
+  - n: 6
+    texto: Repeat steps 3, 4 and 5 on the rear flap.
+    fazer:
+      - virar: horizontal
+      - dobrar: { levar: canto.inf_dir, ate: canto.inf_esq, camadas: 2, nome: meio_tras }
+      - vincar: { levar: { em: lombada, a: 50% }, ate: meio_tras.baixo, mover: meio_tras.baixo, camadas: 4, trecho: [meio_tras, borda.base], nome: peito_tras }
+      - reversa: { linha: peito_tras, mover: meio_tras.baixo, camadas: 4 }
+      - virar: horizontal
+  - n: 7
+    fazer:
+      - reversa: { linha: { por: [{ em: lombada, a: 67% }, { em: meio, a: 45% }] }, mover: centro, camadas: todas, nome: cabeca }
+  - n: 8
+    texto: Lift one wing, then repeat on the rear flap.
+    fazer:
+      - dobrar: { linha: { por: peito.cima, angulo: 0 }, mover: canto.sup_esq, camadas: 2, nome: asa }
+      - virar: horizontal
+      - dobrar: { linha: { por: peito_tras.cima, angulo: 0 }, mover: canto.inf_dir, camadas: 2, nome: asa_tras }
+      - virar: horizontal
+  - n: 9
+    fazer:
+      - vincar: { linha: { por: asa.esq, angulo: 67.5 }, mover: canto.inf_esq, camadas: todas, trecho: [lombada, borda.base], nome: rabo }
+  - n: 10
+    fazer:
+      - reversa: { linha: rabo, mover: canto.inf_esq, camadas: todas }

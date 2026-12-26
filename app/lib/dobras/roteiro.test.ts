@@ -43,7 +43,7 @@ const caixa = (faces: P[][]) => {
 const quase = (a: number[], b: number[]) =>
   a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-4, `${a} deveria ser ${b}`));
 
-for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram"]) {
+for (const slug of ["christmas-origami-snowman", "sitting-cat-origami-diagram", "traditional-origami-dove-step-by-step-instructions"]) {
   test(`${slug}: o papel não estica, não rasga e não se atravessa`, () => {
     const { papel, quadros } = modelo(slug);
     const total = papel.emCima === "ponta" ? 1 : papel.largura * papel.altura;
@@ -116,6 +116,60 @@ test(`${slug}: durante a dobra o papel não rasga`, () => {
 });
 
 }
+
+const POMBA = "traditional-origami-dove-step-by-step-instructions";
+
+test("pomba: termina como no passo 11 do PDF", () => {
+  const { quadros, paraEm } = modelo(POMBA);
+  assert.equal(paraEm, undefined);
+  const ultimo = quadros.at(-1)!;
+  assert.equal(ultimo.passo, 10);
+  // O rabo sai na bissetriz e aponta para baixo. As asas sobem até o meio da folha.
+  const [x0, , y0, y1] = caixa(fim(ultimo));
+  quase([x0, y0, y1], [-0.5, -0.25 - Math.SQRT2 / 4, 0]);
+});
+
+test("reversa: o papel não rasga, e só a ponta estica, no salto", () => {
+  const reversas = modelo(POMBA).quadros.filter((q) => q.acao === "reversa");
+  assert.equal(reversas.length, 4);
+  for (const q of reversas) {
+    assert.ok(q.aproximado);
+    const pontas = new Set(q.faces.flatMap((f, i) => (Math.sign(f.lados[0]) !== Math.sign(f.lados[1]) ? [i] : [])));
+    assert.ok(pontas.size > 0);
+    for (let k = 0; k <= 24; k++) {
+      const t = k / 24;
+      const onde = (i: number, p: P) => mover(q.movimentos, q.faces[i].movimento, aplicar(q.faces[i].m, p), t);
+      const entre = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
+      q.faces.forEach((f, i) => {
+        const salto = pontas.has(i) && t > 0.3 && t < 0.6;
+        for (const a of f.o) {
+          for (const b of f.o) {
+            if (a === b) continue;
+            const real = Math.hypot(a[0] - b[0], a[1] - b[1]);
+            assert.ok(Math.abs(entre(onde(i, a), onde(i, b)) / real - 1) < (salto ? 0.25 : 2e-3), `passo ${q.passo}, ${t}: esticou`);
+          }
+          q.faces.forEach((g, j) => {
+            if (j > i && contem(g.o, a)) assert.ok(entre(onde(i, a), onde(j, a)) < 2e-3, `passo ${q.passo}, ${t}: rasgou`);
+          });
+        }
+      });
+    }
+  }
+});
+
+test("pomba: marcar o rabo não mexe nas asas", () => {
+  const q = modelo(POMBA).quadros.find((x) => x.passo === 9)!;
+  const movem = q.faces.filter((f) => f.movimento !== undefined).flatMap((f) => f.o.map((p) => aplicar(f.m, p)));
+  assert.ok(movem.length > 0);
+  assert.ok(movem.every(([, y]) => y < -0.25 + 1e-6));
+});
+
+test("reversa: avisa quando a ponta não está presa por uma lombada", () => {
+  const texto = readFileSync(`src/content/animations/${POMBA}/animation.yaml`, "utf8");
+  assert.match(erro(arquivo(QUADRADO, "reversa: { canto: canto.topo, tamanho: 20%, camadas: todas }")), /não dá para inverter/);
+  assert.match(erro(texto.replace("mover: meio.baixo, camadas: 4 }\n  - n: 6", "mover: meio.baixo, camadas: 2 }\n  - n: 6")), /passo 5, .*está presa à camada/);
+  assert.match(erro(texto.replace("mover: meio.baixo, camadas: 4 }\n  - n: 6", "mover: meio.baixo, camadas: 40 }\n  - n: 6")), /passo 5, .*só há/);
+});
 
 test("gato: os dois colapsos têm movimento exato e terminam onde o PDF mostra", () => {
   const colapsos = modelo("sitting-cat-origami-diagram").quadros.filter((q) => q.acao === "colapsar");
