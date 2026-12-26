@@ -3,7 +3,7 @@
 // Campos de cada operação. As que estão com "null" ainda não têm os campos
 // definidos na especificação: o leitor as reconhece, mas não confere o conteúdo.
 export const CAMPOS: Record<string, string[] | null> = {
-  vincar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "trecho", "espelhar", "peca", "nome"],
+  vincar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "quanto", "trecho", "espelhar", "peca", "nome"],
   dobrar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "aba", "destino", "trecho", "espelhar", "peca", "nome"],
   prega: ["encostar_em", "tamanho", "por_cima", "camadas", "nome"],
   virar: ["peca", "eixo"],
@@ -19,12 +19,13 @@ export const CAMPOS: Record<string, string[] | null> = {
   reversa: ["linha", "canto", "tamanho", "mover", "lado", "camadas", "peca", "nome"],
   cortar: ["linha", "pecas"],
   encaixar: ["levar", "ate", "linha", "mover", "camadas", "trecho", "bolso", "peca", "nome"],
-  afundar: null,
+  // Um canto com a beirada aberta entra como na reversa.
+  afundar: ["linha", "canto", "tamanho", "mover", "camadas", "peca", "nome"],
   inflar: ["sopro", "quanto", "parados"],
   marcar: ["vales", "montanhas"],
 };
 
 // As que o motor já sabe animar.
 export const ANIMADAS = new Set([
-  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "cortar", "juntar", "encaixar", "inflar", "marcar", "repetir", "desenhar",
+  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "encaixar", "inflar", "marcar", "repetir", "desenhar",
 ]);

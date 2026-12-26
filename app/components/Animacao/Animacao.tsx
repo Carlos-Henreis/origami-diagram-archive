@@ -22,6 +22,7 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "virarPeca") return "Turn one piece over";
   if (acao === "girarPeca") return "Rotate one piece";
   if (acao === "reversa") return "Inside reverse fold";
+  if (acao === "afundar") return "Sink fold";
   if (acao === "colapsar") return "Collapse along the creases";
   if (acao === "inflar") return "Blow to inflate";
   if (acao === "marcar") return "Sharpen the creases";

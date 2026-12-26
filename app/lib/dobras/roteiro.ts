@@ -33,6 +33,7 @@ import {
   type Reta,
   type Segmento,
 } from "./plano";
+import { abrirPassagem } from "./passagem";
 import { cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, virarPeca } from "./pecas";
 import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
@@ -65,12 +66,16 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
   foco?: P;
   noOlho: boolean;
+  // As abas da frente levantam, e o papel de trás passa por baixo delas.
+  porBaixo?: boolean;
+  // Um vinco que só dobra um pouco e volta: nada muda de camada nem de lado.
+  parcial?: boolean;
   // O papel estica um pouco no caminho, mas termina no lugar certo.
   aproximado?: boolean;
   faces: FaceRoteiro[];
@@ -80,6 +85,9 @@ export type Quadro = {
   vincos: [number, P, P][];
   // Beiradas em que o papel está dobrado, no começo e no fim do movimento.
   contornos: [[number, P, P][], [number, P, P][]];
+  // Faces vizinhas que estão retas uma com a outra, no começo e no fim. Só
+  // "assentar" usa, e a tela não recebe.
+  planas?: [[number, number][], [number, number][]];
   // Onde o papel curva: a face, a vizinha e a beirada em que elas se emendam.
   emendas?: [number, number, P, P][];
   // A linha que está sendo dobrada, no lugar em que está.
@@ -190,7 +198,7 @@ class Montador {
     if (operacao === "puxar") this.puxar(mapa);
     if (operacao === "achatar") this.achatar(mapa);
     if (operacao === "colapsar") this.colapsar(mapa);
-    if (operacao === "reversa") this.reversa(mapa);
+    if (operacao === "reversa" || operacao === "afundar") this.reversa(operacao, mapa);
     if (operacao === "repetir") this.repetir(mapa);
     if (operacao === "inflar") this.inflar(mapa);
     if (operacao === "desenhar") this.desenhar(campos as Mapa[]);
@@ -210,12 +218,17 @@ class Montador {
         })
       );
     const contornos: Quadro["contornos"] = [[], []];
+    const planas: NonNullable<Quadro["planas"]> = [[], []];
     faces.forEach((a, i) => {
       for (let j = i + 1; j < faces.length; j++) {
         const b = faces[j];
         const dobradas = [!mesmaMatriz(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), !mesmaMatriz(a.m, b.m)];
-        const s = dobradas.includes(true) && fronteira(a, b);
-        if (s) dobradas.forEach((d, k) => d && contornos[k].push([i, ...s], [j, ...s]));
+        const s = fronteira(a, b);
+        if (!s) continue;
+        dobradas.forEach((d, k) => {
+          if (d) contornos[k].push([i, ...s], [j, ...s]);
+          else planas[k].push([i, j]);
+        });
       }
     });
     this.quadros.push({
@@ -233,13 +246,14 @@ class Montador {
           o: f.o,
           m: inicio.m,
           camadas: [inicio.camada, f.camada],
-          lados: [lado(inicio.m), lado(f.m)],
+          lados: [lado(inicio.m), lado(extra.parcial ? inicio.m : f.m)],
           movimento: f.movimento,
         };
       }),
       bordas: desenhar(this.bordas),
       vincos: desenhar(this.vincos),
-      contornos,
+      contornos: extra.parcial ? [contornos[0], contornos[0]] : contornos,
+      planas,
     });
   }
 
@@ -414,12 +428,16 @@ class Montador {
   private dobra(operacao: "vincar" | "dobrar", campos: Mapa) {
     const tipo = campos.tipo === "montanha" ? "montanha" : "vale";
     const destino = String(campos.destino ?? "").match(/(\d+) e (\d+)/);
+    const deTras = String(campos.camadas ?? "").match(/^(\d+) de tras$/);
     const escolha: Escolha = {
-      camadas: campos.camadas as Escolha["camadas"],
+      camadas: deTras ? Number(deTras[1]) : (campos.camadas as Escolha["camadas"]),
+      deTras: deTras ? true : undefined,
       aba: campos.aba as string | undefined,
       peca: this.peca,
       destino: destino ? [Number(destino[1]), Number(destino[2])] : undefined,
+      volta: campos.quanto === undefined ? undefined : true,
     };
+    const quanto = campos.quanto === undefined ? undefined : parseFloat(String(campos.quanto)) / 100;
     const nome = this.repetindo ? undefined : (campos.nome as string | undefined);
     const uma = this.onde(campos);
     // Com "trecho", o papel que cruza a mesma reta mais adiante fica parado.
@@ -440,15 +458,20 @@ class Montador {
     let espera: { faces: Face[]; planos: Plano[] } | null = null;
     const gravar = () => {
       if (!espera) return;
-      this.quadro(operacao, espera.faces, {
+      const movimentos = espera.planos.map(({ reta, sentido }): Movimento => ({
+        tipo: "dobra",
+        a: reta.p,
+        n: soma([0, 0], normal(reta.d), sentido),
+        z: tipo === "vale" ? 1 : -1,
+        curva: quanto === undefined ? undefined : [[0, 0], [1, quanto]],
+      }));
+      const passagem = deTras && operacao === "dobrar" && tipo === "vale" ? abrirPassagem(espera.faces, movimentos) : null;
+      this.quadro(operacao, passagem?.faces ?? espera.faces, {
         tipo,
         noOlho: campos.tamanho !== undefined,
-        movimentos: espera.planos.map(({ reta, sentido }) => ({
-          tipo: "dobra",
-          a: reta.p,
-          n: soma([0, 0], normal(reta.d), sentido),
-          z: tipo === "vale" ? 1 : -1,
-        })),
+        porBaixo: passagem ? true : undefined,
+        parcial: escolha.volta,
+        movimentos: passagem?.movimentos ?? movimentos,
         linhas: espera.planos.flatMap((p) => juntar(p.vinco)),
       });
       espera = null;
@@ -629,7 +652,8 @@ class Montador {
     this.parar(r.faces);
   }
 
-  private reversa(campos: Mapa) {
+  // "afundar" é a mesma conta: o canto entra pela beirada aberta e fica no meio.
+  private reversa(operacao: "reversa" | "afundar", campos: Mapa) {
     if (campos.lado === "fora") throw new ErroDobra('por enquanto, "reversa" só funciona com "lado: dentro"');
     const { reta, sentido } = this.onde(campos);
     const ponta = this.lugares.ponto(campos.mover ?? campos.canto, this.aqui);
@@ -652,8 +676,8 @@ class Montador {
     };
     const plano = planejar(this.faces, reta, sentido, "montanha", escolha);
     const antes = this.faces;
-    const r = reversa(plano, campos.camadas === "todas");
-    this.quadro("reversa", r.faces, {
+    const r = reversa(plano, campos.camadas === "todas", operacao === "afundar");
+    this.quadro(operacao, r.faces, {
       tipo: "montanha",
       noOlho: campos.tamanho !== undefined,
       aproximado: true,

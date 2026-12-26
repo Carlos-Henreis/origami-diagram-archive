@@ -46,10 +46,14 @@ export const lugar = (f: Face) => f.o.map((p) => aplicar(f.m, p));
 
 export type Escolha = {
   camadas?: number | "todas";
+  // Conta as camadas de trás para a frente.
+  deTras?: boolean;
   aba?: string;
   // Só dobra esta peça.
   peca?: string;
   destino?: [number, number];
+  // O papel dobra só um pouco e volta, então não muda de camada.
+  volta?: boolean;
   // Só dobra o papel que cruza a reta entre estes dois pontos, medidos ao longo dela.
   entre?: P;
   // Numa dobra de canto: a quina e as duas pontas do vinco. O papel que não
@@ -174,7 +178,7 @@ export function planejar(
   if (!ligacoes.length) throw new ErroDobra("a dobra não passa pelo papel");
 
   for (const l of ligacoes) {
-    const acima = ligacoes.filter((k) => k.camada > l.camada && comum(k.trecho, l.trecho));
+    const acima = ligacoes.filter((k) => (escolha.deTras ? k.camada < l.camada : k.camada > l.camada) && comum(k.trecho, l.trecho));
     l.ordem = 1 + new Set(acima.map((k) => k.camada)).size;
   }
   const total = Math.max(...ligacoes.map((l) => l.ordem));
@@ -202,7 +206,17 @@ export function planejar(
   else {
     const livres = new Set(sementes);
     const fila = [...movem];
-    while (fila.length) {
+    // Papel solto, guardado entre as camadas que se movem, vai junto com elas.
+    const cobre = (k: number, lado: 1 | -1) =>
+      [...movem].some((i) => (faces[i].camada - faces[k].camada) * lado > 0 && sobrepoe(lugar(partes[i].move!), lugar(partes[k].move!)));
+    const guardar = () => {
+      const k = partes.findIndex((p, k) => p.move && !movem.has(k) && !ligacoes.some((l) => l.i === k) && cobre(k, 1) && cobre(k, -1));
+      if (k < 0) return false;
+      movem.add(k);
+      fila.push(k);
+      return true;
+    };
+    while (fila.length || guardar()) {
       const i = fila.pop()!;
       partes.forEach((p, k) => {
         if (!p.move || movem.has(k) || !presas(partes[i].move!, p.move)) return;
@@ -226,7 +240,7 @@ export function planejar(
     }
   });
 
-  if (tipo === "vale" && !escolha.destino) {
+  if (tipo === "vale" && !escolha.destino && !escolha.deTras) {
     const tampa = plano.ficam.some((f) =>
       plano.movem.some((g) => f.camada > g.camada && sobrepoe(lugar(f), lugar(g)))
     );
@@ -255,6 +269,7 @@ export function dobrar(plano: Plano, escolha: Escolha, movimento: number): Face[
     inicio: f.inicio ?? { m: f.m, camada: f.camada },
     movimento,
   }));
+  if (escolha.volta) return [...ficam, ...novas];
   const pousos = novas.map(lugar);
   const embaixo = ficam.filter((f) => pousos.some((p) => sobrepoe(p, lugar(f)))).map((f) => f.camada);
   // As faces do outro lado do vinco também servem de apoio.
@@ -267,6 +282,10 @@ export function dobrar(plano: Plano, escolha: Escolha, movimento: number): Face[
     const [i, j] = escolha.destino;
     if (j > pilha.length) throw new ErroDobra(`"destino" não dá, porque ali só há ${pilha.length} camadas`);
     [alto, baixo] = [pilha[i - 1], pilha[j - 1]];
+  } else if (tipo === "vale" && escolha.deTras) {
+    // Vem de trás e para logo na frente do papel em que está preso.
+    baixo = Math.max(...donos);
+    alto = Math.min(Infinity, ...embaixo.filter((c) => c > baixo));
   } else if (tipo === "vale") {
     baixo = Math.max(...embaixo, ...donos);
   } else if (escolha.camadas === "todas" && !escolha.quina) {

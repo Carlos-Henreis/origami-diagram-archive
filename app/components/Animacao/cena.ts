@@ -45,6 +45,7 @@ const DURACAO: Record<Quadro["acao"], number> = {
   achatar: 3.6,
   colapsar: 4.5,
   reversa: 4,
+  afundar: 4,
   cortar: 1.6,
   juntar: 2,
   encaixar: 3.2,
@@ -61,7 +62,7 @@ const escalarV = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const limitar = (v: number) => Math.max(0, Math.min(1, v));
 
 // Passos repetidos passam mais rápido.
-const duracao = (q: Quadro) => DURACAO[q.acao] * (q.repetido ? 0.6 : 1);
+const duracao = (q: Quadro) => (q.porBaixo ? 3.6 : DURACAO[q.acao]) * (q.repetido ? 0.6 : 1);
 
 export function tempos({ quadros }: Roteiro) {
   let total = 0;

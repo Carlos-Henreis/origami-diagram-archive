@@ -27,6 +27,7 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   cortar: ["cortar: { linha: ${}, pecas: [${a}, ${b}] }", "corta a folha em duas"],
   juntar: ["juntar: { peca: ${}, em: ${} }", "põe uma peça sobre a outra"],
   encaixar: ["encaixar: { peca: ${}, linha: ${}, mover: ${}, camadas: ${}, bolso: ${} }", "dobra e enfia no bolso"],
+  afundar: ["afundar: { linha: ${}, mover: ${}, camadas: ${} }", "empurra um canto para dentro"],
   reversa: ["reversa: { linha: ${}, mover: ${}, camadas: ${} }", "a ponta entra no meio das camadas"],
   inflar: ["inflar: { quanto: ${100%}, parados: [${}] }", "sopra a bolsa de ar"],
   marcar: ["marcar: { vales: [${}], montanhas: [${}] }", "afia os vincos depois do sopro"],
@@ -65,7 +66,7 @@ const DETALHES: Record<string, string> = {
   peca: "em qual peça mexer",
   pecas: "nomes das duas partes",
   sopro: "por onde soprar",
-  quanto: "até onde encher",
+  quanto: "até onde ir",
   parados: "abas que não enchem",
   bolso: "a aba que cobre a ponta",
 };
@@ -73,7 +74,7 @@ const DETALHES: Record<string, string> = {
 const VALORES: Record<string, string[]> = {
   tipo: ["vale", "montanha"],
   espelhar: ["sim"],
-  camadas: ["todas", "1", "2", "4"],
+  camadas: ["todas", "1", "2", "4", "2 de tras"],
   por_cima: ["cima", "baixo", "esquerda", "direita"],
   destino: ["entre 1 e 2", "entre 2 e 3"],
   virar: ["horizontal", "vertical"],
@@ -252,7 +253,7 @@ function nomesAte(texto: string, pos: number) {
 function partesDe(operacao: string | undefined) {
   if (operacao === "prega") return ["esq", "dir", "ombro_esq", "ombro_dir"];
   const pontas = ["esq", "dir", "cima", "baixo"];
-  return operacao === "dobrar" || operacao === "reversa" ? ["ponta", ...pontas] : pontas;
+  return ["dobrar", "reversa", "afundar"].includes(operacao ?? "") ? ["ponta", ...pontas] : pontas;
 }
 
 function referencias(texto: string, pos: number, campo: string, trecho: string, palavra: string): Opcao[] {
@@ -352,7 +353,7 @@ function chaves(lugar: Lugar, tracoAntes: boolean): Opcao[] {
     const jeito = ["levar", "linha", "canto"].find((c) => usadas.has(c));
     const fora = new Set(["levar", "ate", "linha", "canto", "tamanho"]);
     const cabem: Record<string, string[]> = { levar: ["ate"], linha: [], canto: ["tamanho"] };
-    const dobra = ["vincar", "dobrar", "reversa", "encaixar"].includes(pai);
+    const dobra = ["vincar", "dobrar", "reversa", "afundar", "encaixar"].includes(pai);
     return campos(lista.filter((c) => !dobra || !jeito || !fora.has(c) || cabem[jeito].includes(c)));
   }
   // Sobra um ponto no meio de uma linha: { em: borda.topo, a: 30% }.

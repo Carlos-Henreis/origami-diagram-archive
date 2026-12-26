@@ -286,7 +286,7 @@ class Leitor {
         this.copias = new Set(nomes);
       });
     }
-    if (operacao === "reversa") {
+    if (operacao === "reversa" || operacao === "afundar") {
       this.lerDobra(operacao, campos, aqui);
       this.exigir(campos, "camadas", aqui);
       this.umDe(campos, "lado", ["dentro", "fora"], aqui);
@@ -321,11 +321,11 @@ class Leitor {
         }));
       }
     }
+    if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
+      this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
+    }
     if (operacao === "inflar") {
       if (campos.sopro !== undefined) this.referencia(campos.sopro, [...aqui, "sopro"], "ponto");
-      if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
-        this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
-      }
       if (campos.parados !== undefined) this.lista(campos.parados, [...aqui, "parados"], (v, c) => this.referencia(v, c, "linha"));
     }
     if (operacao === "marcar") {
@@ -349,7 +349,7 @@ class Leitor {
 
     // O nome só vale daqui em diante, por isso é guardado no fim.
     if (campos.nome !== undefined) {
-      const tipo = ["vincar", "dobrar", "reversa", "encaixar"].includes(operacao) ? "linha" : "parte";
+      const tipo = ["vincar", "dobrar", "reversa", "afundar", "encaixar"].includes(operacao) ? "linha" : "parte";
       this.batizar(campos.nome, tipo, campos.espelhar === "sim", [...aqui, "nome"]);
     }
     return { operacao, campos, linha: this.linhaDe(aqui) };
@@ -365,8 +365,11 @@ class Leitor {
     this.umDe(campos, "espelhar", ["sim", "nao"], caminho);
 
     const { camadas, tamanho, destino } = campos;
-    if (camadas !== undefined && camadas !== "todas" && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
-      this.erro([...caminho, "camadas"], '"camadas" deve ser um número a partir de 1, ou todas');
+    const deTras = typeof camadas === "string" && /^[1-9]\d* de tras$/.test(camadas);
+    if (deTras && !["dobrar", "vincar"].includes(String(caminho.at(-1)))) {
+      this.erro([...caminho, "camadas"], 'contar as camadas "de tras" só funciona em "dobrar" e "vincar"');
+    } else if (camadas !== undefined && camadas !== "todas" && !deTras && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
+      this.erro([...caminho, "camadas"], '"camadas" deve ser um número a partir de 1, todas, ou contando por trás, como: 3 de tras');
     }
     if (tamanho !== undefined) {
       const lista = Array.isArray(tamanho) ? tamanho : [tamanho];
@@ -389,7 +392,7 @@ class Leitor {
       campos.canto !== undefined,
     ].filter(Boolean).length;
     if (formas !== 1) {
-      const levar = operacao === "reversa" ? "" : '"levar" e "ate", ';
+      const levar = ["reversa", "afundar"].includes(operacao) ? "" : '"levar" e "ate", ';
       this.erro(caminho, `diga onde ${operacao === "reversa" ? "fazer a reversa" : operacao} de um jeito só: ${levar}"linha", ou "canto" e "tamanho"`);
     }
 
