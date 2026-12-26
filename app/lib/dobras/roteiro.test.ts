@@ -452,3 +452,25 @@ test("inflar: avisa quando não há bolsa de ar", () => {
   assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: canto.base, nome: m }", "inflar: { parados: [m] }")), /vão só abas dobradas/);
   assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: canto.base, nome: m }", "marcar: { vales: [m] }")), /só funciona depois de "inflar"/);
 });
+
+test("a ponta entra no bolso: a aba que cobre levanta e fecha, sem ser atravessada", () => {
+  for (const q of modelo(ESTRELA).quadros.filter((x) => x.noBolso)) {
+    assert.equal(q.movimentos.length, 2, `passo ${q.passo}`);
+    const aba = q.faces.filter((f) => f.movimento === 1);
+    assert.equal(aba.length, 4);
+    const alturas = (faces: typeof aba, t: number) =>
+      faces.flatMap((f) => f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), t)));
+    // A aba já está em pé quando a ponta cruza a vertical, e termina deitada.
+    assert.ok(Math.max(...alturas(aba, 0.48).map((p) => p[2])) > 0.1);
+    assert.ok(Math.max(...alturas(aba, 1).map((p) => Math.abs(p[2]))) < 1e-6);
+    // Enquanto a ponta gira, as duas ficam cada uma de um lado da dobradiça.
+    const eixo = q.movimentos[1];
+    assert.ok(eixo.tipo === "dobra");
+    const lado = (p: number[]) => (p[0] - eixo.a[0]) * eixo.n[0] + (p[1] - eixo.a[1]) * eixo.n[1];
+    const ponta = q.faces.filter((f) => f.movimento === 0);
+    for (const t of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+      assert.ok(Math.max(...alturas(aba, t).map(lado)) < 1e-6, `aba em ${t}`);
+      assert.ok(Math.min(...alturas(ponta, t).map(lado)) > -1e-6, `ponta em ${t}`);
+    }
+  }
+});

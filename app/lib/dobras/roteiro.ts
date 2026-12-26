@@ -33,6 +33,7 @@ import {
   type Reta,
   type Segmento,
 } from "./plano";
+import { abrirBolso } from "./bolso";
 import { cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, virarPeca } from "./pecas";
 import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
@@ -442,16 +443,18 @@ class Montador {
     let espera: { faces: Face[]; planos: Plano[] } | null = null;
     const gravar = () => {
       if (!espera) return;
-      this.quadro(operacao, espera.faces, {
+      const movimentos = espera.planos.map(({ reta, sentido }): Movimento => ({
+        tipo: "dobra",
+        a: reta.p,
+        n: soma([0, 0], normal(reta.d), sentido),
+        z: tipo === "vale" ? 1 : -1,
+      }));
+      const bolso = destino && tipo === "vale" ? abrirBolso(espera.faces, movimentos) : null;
+      this.quadro(operacao, bolso?.faces ?? espera.faces, {
         tipo,
         noOlho: campos.tamanho !== undefined,
         noBolso: destino ? true : undefined,
-        movimentos: espera.planos.map(({ reta, sentido }) => ({
-          tipo: "dobra",
-          a: reta.p,
-          n: soma([0, 0], normal(reta.d), sentido),
-          z: tipo === "vale" ? 1 : -1,
-        })),
+        movimentos: bolso?.movimentos ?? movimentos,
         linhas: espera.planos.flatMap((p) => juntar(p.vinco)),
       });
       espera = null;
