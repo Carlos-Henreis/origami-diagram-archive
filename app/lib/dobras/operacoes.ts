@@ -19,12 +19,13 @@ export const CAMPOS: Record<string, string[] | null> = {
   reversa: ["linha", "canto", "tamanho", "mover", "lado", "camadas", "peca", "nome"],
   cortar: ["linha", "pecas"],
   encaixar: ["levar", "ate", "linha", "mover", "camadas", "trecho", "bolso", "peca", "nome"],
-  afundar: null,
+  // Um canto com a beirada aberta entra como na reversa.
+  afundar: ["linha", "canto", "tamanho", "mover", "camadas", "peca", "nome"],
   inflar: ["sopro", "quanto", "parados"],
   marcar: ["vales", "montanhas"],
 };
 
 // As que o motor já sabe animar.
 export const ANIMADAS = new Set([
-  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "cortar", "juntar", "encaixar", "inflar", "marcar", "repetir", "desenhar",
+  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "encaixar", "inflar", "marcar", "repetir", "desenhar",
 ]);

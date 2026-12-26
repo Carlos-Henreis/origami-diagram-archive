@@ -45,6 +45,7 @@ const DURACAO: Record<Quadro["acao"], number> = {
   achatar: 3.6,
   colapsar: 4.5,
   reversa: 4,
+  afundar: 4,
   cortar: 1.6,
   juntar: 2,
   encaixar: 3.2,

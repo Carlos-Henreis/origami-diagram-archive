@@ -65,7 +65,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -190,7 +190,7 @@ class Montador {
     if (operacao === "puxar") this.puxar(mapa);
     if (operacao === "achatar") this.achatar(mapa);
     if (operacao === "colapsar") this.colapsar(mapa);
-    if (operacao === "reversa") this.reversa(mapa);
+    if (operacao === "reversa" || operacao === "afundar") this.reversa(operacao, mapa);
     if (operacao === "repetir") this.repetir(mapa);
     if (operacao === "inflar") this.inflar(mapa);
     if (operacao === "desenhar") this.desenhar(campos as Mapa[]);
@@ -629,7 +629,8 @@ class Montador {
     this.parar(r.faces);
   }
 
-  private reversa(campos: Mapa) {
+  // "afundar" é a mesma conta: o canto entra pela beirada aberta e fica no meio.
+  private reversa(operacao: "reversa" | "afundar", campos: Mapa) {
     if (campos.lado === "fora") throw new ErroDobra('por enquanto, "reversa" só funciona com "lado: dentro"');
     const { reta, sentido } = this.onde(campos);
     const ponta = this.lugares.ponto(campos.mover ?? campos.canto, this.aqui);
@@ -652,8 +653,8 @@ class Montador {
     };
     const plano = planejar(this.faces, reta, sentido, "montanha", escolha);
     const antes = this.faces;
-    const r = reversa(plano, campos.camadas === "todas");
-    this.quadro("reversa", r.faces, {
+    const r = reversa(plano, campos.camadas === "todas", operacao === "afundar");
+    this.quadro(operacao, r.faces, {
       tipo: "montanha",
       noOlho: campos.tamanho !== undefined,
       aproximado: true,

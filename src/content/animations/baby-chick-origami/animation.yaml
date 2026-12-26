@@ -1,0 +1,40 @@
+# Pintinho inflável. "n" é o número do passo no PDF. Por enquanto vai até o passo 8.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#fff8dc", verso: "#f5c71a" }
+cena: { fundo: "#5b4636" }
+
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.direita, ate: borda.esquerda, nome: pe }
+      - vincar: { levar: borda.topo, ate: borda.base, nome: deitado }
+  - n: 2
+    fazer:
+      - dobrar: { levar: canto.sup_esq, ate: centro, nome: b1 }
+      - dobrar: { levar: canto.inf_esq, ate: centro, nome: b2 }
+      - dobrar: { levar: canto.inf_dir, ate: centro, nome: b3 }
+  - n: 3
+    fazer:
+      - virar: horizontal
+      # O desenho do passo 4 mostra o modelo com a ponta para cima.
+      - girar: { angulo: 45 }
+  - n: 4
+    fazer:
+      - vincar: { linha: { por: centro, angulo: 0 }, mover: b2.cima, camadas: todas, nome: m }
+      - virar: vertical
+  - n: 5
+    fazer:
+      - colapsar: { vales: [pe, deitado], montanhas: [m] }
+      # O desenho do passo 6 mostra o outro lado, com a ponta para cima.
+      - virar: vertical
+  - n: 6
+    fazer:
+      - vincar: { levar: pe.cima, ate: pe.baixo, camadas: 2, nome: meio }
+  - n: 7
+    fazer:
+      - dobrar: { levar: pe.cima, ate: centro, camadas: 4, nome: d1 }
+      - dobrar: { levar: pe.baixo, ate: centro, camadas: 4, nome: d2 }
+  - n: 8
+    texto: Sink both side corners.
+    fazer:
+      - afundar: { linha: { em: d1, a: 50%, angulo: 90 }, mover: d1.dir, camadas: 8 }
+      - afundar: { linha: { em: d2, a: 50%, angulo: 90 }, mover: d2.esq, camadas: 8 }

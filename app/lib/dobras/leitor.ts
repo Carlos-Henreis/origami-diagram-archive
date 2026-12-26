@@ -286,7 +286,7 @@ class Leitor {
         this.copias = new Set(nomes);
       });
     }
-    if (operacao === "reversa") {
+    if (operacao === "reversa" || operacao === "afundar") {
       this.lerDobra(operacao, campos, aqui);
       this.exigir(campos, "camadas", aqui);
       this.umDe(campos, "lado", ["dentro", "fora"], aqui);
@@ -349,7 +349,7 @@ class Leitor {
 
     // O nome só vale daqui em diante, por isso é guardado no fim.
     if (campos.nome !== undefined) {
-      const tipo = ["vincar", "dobrar", "reversa", "encaixar"].includes(operacao) ? "linha" : "parte";
+      const tipo = ["vincar", "dobrar", "reversa", "afundar", "encaixar"].includes(operacao) ? "linha" : "parte";
       this.batizar(campos.nome, tipo, campos.espelhar === "sim", [...aqui, "nome"]);
     }
     return { operacao, campos, linha: this.linhaDe(aqui) };
@@ -389,7 +389,7 @@ class Leitor {
       campos.canto !== undefined,
     ].filter(Boolean).length;
     if (formas !== 1) {
-      const levar = operacao === "reversa" ? "" : '"levar" e "ate", ';
+      const levar = ["reversa", "afundar"].includes(operacao) ? "" : '"levar" e "ate", ';
       this.erro(caminho, `diga onde ${operacao === "reversa" ? "fazer a reversa" : operacao} de um jeito só: ${levar}"linha", ou "canto" e "tamanho"`);
     }
 

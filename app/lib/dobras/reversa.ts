@@ -29,6 +29,8 @@ import type { Movimento } from "./roteiro";
 type V = [number, number, number];
 type Mapa = number[];
 
+const FECHADO = 'este canto está fechado dos dois lados. Por enquanto, "afundar" só funciona num canto com uma beirada aberta';
+
 const MOMENTOS = 48;
 // Quanto cada lado abre, no máximo.
 const ABERTURA = (50 * Math.PI) / 180;
@@ -77,7 +79,7 @@ const marca = (f: Face) => f.abas.filter((x) => x.startsWith("#"));
 // As duas metades de uma ponta que já foi invertida.
 const metades = (a: Face, b: Face) => marca(a).some((x) => marca(b).includes(x.endsWith("+") ? x.slice(0, -1) + "-" : x.slice(0, -1) + "+"));
 
-export function reversa(plano: Plano, todas: boolean) {
+export function reversa(plano: Plano, todas: boolean, afundando = false) {
   const { movem, ficam, reta } = plano;
   const camadas = [...new Set(movem.map((f) => f.camada))].sort((a, b) => b - a);
   const naPonta = encontros(movem);
@@ -92,6 +94,7 @@ export function reversa(plano: Plano, todas: boolean) {
       vao = { i, presas };
     }
   }
+  if (!vao && afundando) throw new ErroDobra(FECHADO);
   if (!vao) throw new ErroDobra("esta ponta não dá para inverter, porque as camadas dela não estão presas por uma dobra só");
   const lombada = vao.presas[0].reta;
   const b = cruzamento(lombada, reta);
@@ -104,11 +107,15 @@ export function reversa(plano: Plano, todas: boolean) {
   const v = unitario(menos(fim, b));
   const saldo = movem.flatMap(lugar).reduce((s, p) => s + distancia({ p: b, d: v }, p), 0);
   const n = saldo > 0 ? normal(v) : soma([0, 0], normal(v), -1);
+  // Com papel dos dois lados da lombada, não há beirada aberta por onde entrar.
+  if (afundando && movem.flatMap(lugar).some((p) => escalar(menos(p, b), n) < -EPS * 100)) throw new ErroDobra(FECHADO);
   const u: P = escalar(reta.d, n) > 0 ? reta.d : [-reta.d[0], -reta.d[1]];
   const beta = Math.atan2(escalar(u, n), escalar(u, v));
 
   // Quem abre para a frente e quem abre para trás.
-  const frente = new Set(ficam.filter((f) => f.camada >= dentroDaFrente));
+  // Ao afundar, só abre a aba do canto: o que está ao lado dela fica parado.
+  const doCanto = (f: Face) => !afundando || movem.some((g) => mesmaMatriz(f.m, g.m) && fronteira(f, g));
+  const frente = new Set(ficam.filter((f) => f.camada >= dentroDaFrente && doCanto(f)));
   const tras = new Set(ficam.filter((f) => f.camada <= dentroDeTras));
   const juntas = encontros(ficam);
   const naLombada = (e: Encontro) => mesmaReta(e.reta, lombada);

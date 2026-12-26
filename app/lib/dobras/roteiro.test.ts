@@ -466,3 +466,39 @@ test("encaixar: com a boca na própria dobra, a ponta entra entre as metades da 
     assert.equal(new Set(acima.map((f) => f.camadas[1])).size, 2);
   }
 });
+
+// ---------- afundar ----------
+
+test("pintinho: os dois cantos afundam para o meio da aba", () => {
+  const cantos = modelo("baby-chick-origami").quadros.filter((q) => q.acao === "afundar");
+  assert.equal(cantos.length, 2);
+  for (const q of cantos) {
+    const viradas = q.faces.filter((f) => f.camadas[0] !== f.camadas[1] && f.lados[0] !== f.lados[1]);
+    assert.equal(viradas.length, 8);
+    // O canto termina coberto: há papel na frente e atrás dele.
+    const lugarFim = fim(q);
+    for (const f of viradas) {
+      const aqui = lugarFim[q.faces.indexOf(f)];
+      const outras = q.faces.filter((g, i) => !viradas.includes(g) && sobrepoe(lugarFim[i], aqui));
+      assert.ok(outras.some((g) => g.camadas[1] > f.camadas[1]) && outras.some((g) => g.camadas[1] < f.camadas[1]));
+    }
+    // A aba abre de verdade no meio do caminho.
+    const alto = Math.max(...q.faces.flatMap((f) => f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), 0.45)[2])));
+    assert.ok(alto > 0.1, `abriu só ${alto}`);
+  }
+  // No fim, os lados do passo 9 ficam em pé, a um quarto da largura da aba.
+  const frente = [...cantos[1].faces.keys()].sort((a, b) => cantos[1].faces[b].camadas[1] - cantos[1].faces[a].camadas[1]).slice(0, 2);
+  quase(caixa(frente.map((i) => fim(cantos[1])[i])), [-Math.SQRT2 / 16, Math.SQRT2 / 16, -Math.SQRT2 / 4, 0]);
+});
+
+test("afundar: avisa quando o canto está fechado dos dois lados", () => {
+  const base = arquivo(
+    'papel: { proporcao: "1:1", em_cima: lado, frente: "#1f7a55", verso: "#ffffff" }',
+    "vincar: { levar: canto.sup_esq, ate: canto.inf_dir, nome: a }",
+    "vincar: { levar: canto.sup_dir, ate: canto.inf_esq, nome: b }",
+    "vincar: { levar: borda.topo, ate: borda.base, nome: m }",
+    "colapsar: { vales: [a, b], montanhas: [m] }",
+    "afundar: { linha: { em: a, a: 50%, angulo: 0 }, mover: centro, camadas: todas }"
+  );
+  assert.match(erro(base), /fechado dos dois lados/);
+});
