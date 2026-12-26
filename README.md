@@ -29,7 +29,7 @@ npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de ca
 npm test            # testes do leitor e da geometria
 ```
 
-Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
+Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega, ou numa aba de duas camadas), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `armar_caixa`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
 `camadas` conta a partir da frente. Para dobrar só o papel de trás, escreva `camadas: 3 de tras`: ele vem para a frente por baixo das abas, que levantam para dar passagem. O papel solto que está guardado entre as camadas que se movem vai junto com elas, sem precisar contar.
 
@@ -40,6 +40,10 @@ Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animaç
 `abrir: { eixo: meio, atras: costas, quanto: 55% }` empurra as duas pontas de um modelo achatado, que abre em pé como um chapéu (`abrir.ts`). `eixo` é a linha do meio, e `atras` é uma aba das costas. Com menos de 100% o modelo termina em pé, e não dá para dobrar mais nada. Com 100% ele fecha achatado no outro sentido, vira de frente para quem olha e a dobradura continua.
 
 `armar_barco: { quanto: 80% }` é o último passo do barco de papel quadrado (`barco.ts`): puxa as pontas do losango, os lados sobem e viram o casco, e o centro da folha fica de vela. O papel não estica. Só funciona nesse losango (o centro da folha e os quatro cantos num bico, o meio das bordas no outro). Com 100% o barco termina achatado; com menos, aberto e um pouco inclinado para mostrar a vela.
+
+`achatar: { aba: f1, nome: asa_1 }` abre uma aba de duas camadas e achata em cima da própria dobra (`aba.ts`). O movimento é exato, e os dois vincos novos caem sozinhos na metade do ângulo. `nome` batiza a parte que virou para o outro lado: `asa_1.ponta` é a ponta dela.
+
+`armar_caixa: { pontas: 90% }` é o último passo da caixa estrela (`caixa.ts`): abre a boca, achata o fundo e abre as quatro pontas. Em `pontas`, 0% deixa as pontas encostadas nas paredes e 100% deixa na horizontal. Papel rígido não chega até essa caixa, então no meio do caminho ele cede um pouco (menos de 6%), e a tela avisa que é aproximado. O começo e o fim são exatos.
 
 `colapsar` fecha cada vinco em todas as camadas por onde ele passou. Com muitos vincos, o movimento é exato até onde o papel rígido deixa, e no resto o papel cede um pouco e a tela avisa que é aproximado.
 

@@ -1,5 +1,7 @@
+import { achatarAba } from "./aba";
 import { abrir } from "./abrir";
 import { armarBarco } from "./barco";
+import { armarCaixa } from "./caixa";
 import { acompanhar, desdobrar, type Volta } from "./desdobrar";
 import { assentarCamadas } from "./assentar";
 import { colapsar, type Vinco } from "./colapsar";
@@ -69,7 +71,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -99,6 +101,8 @@ export type Quadro = {
   repetido?: boolean;
   // Várias dobras voltando em seguida: quanto do tempo normal cada uma leva.
   ritmo?: number;
+  // O modelo termina armado, e cada parede já conta as camadas dela, para fora.
+  armado?: boolean;
   // Depois de inflar o papel é curvo, e a tela desenha esta malha no lugar das faces.
   malha?: Malha;
   desenhos?: Desenho[];
@@ -182,6 +186,7 @@ class Montador {
     if (operacao === "desdobrar") return this.desdobrar(campos);
     if (operacao === "abrir") return this.abrir(mapa);
     if (operacao === "armar_barco") return this.armarBarco(mapa);
+    if (operacao === "armar_caixa") return this.armarCaixa(mapa);
     if (["prega", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "encaixar"].includes(operacao) || (this.peca && operacao !== "vincar")) {
       this.voltas.push({ nomes: [], operacao, antes: [], z: 1 });
     }
@@ -597,9 +602,14 @@ class Montador {
     this.emPe("armar_barco", armarBarco(this.faces, campos.quanto === undefined ? 0.8 : parseFloat(String(campos.quanto)) / 100));
   }
 
+  private armarCaixa(campos: Mapa) {
+    const pontas = campos.pontas === undefined ? 0.9 : parseFloat(String(campos.pontas)) / 100;
+    this.emPe("armar_caixa", armarCaixa(this.faces, pontas), { aproximado: true, armado: true });
+  }
+
   // O modelo termina aberto, fora do plano. As camadas continuam as mesmas.
-  private emPe(acao: "abrir" | "armar_barco", r: { faces: Face[]; movimentos: Movimento[]; vinco: [number, P, P][] }) {
-    this.quadro(acao, r.faces, { movimentos: r.movimentos, parcial: true });
+  private emPe(acao: "abrir" | "armar_barco" | "armar_caixa", r: { faces: Face[]; movimentos: Movimento[]; vinco: [number, P, P][] }, extra: Partial<Quadro> = {}) {
+    this.quadro(acao, r.faces, { movimentos: r.movimentos, parcial: true, ...extra });
     const ultimo = this.quadros.at(-1)!;
     ultimo.contornos = [ultimo.contornos[0], [...ultimo.contornos[0], ...r.vinco]];
     this.aberto = true;
@@ -675,6 +685,7 @@ class Montador {
   }
 
   private achatar(campos: Mapa) {
+    if (campos.aba !== undefined) return this.achatarAba(String(campos.aba), campos.nome === undefined ? undefined : String(campos.nome));
     const canto = String(campos.canto);
     const m = canto.match(/^(\w+)\.(esq|dir|cima|baixo)$/);
     if (!m || !this.lugares.ehPrega(m[1])) {
@@ -691,6 +702,14 @@ class Montador {
     });
     this.quadro("achatar", r.faces, { tipo: "vale", noOlho: true, movimentos: r.movimentos, linhas: juntar(r.vinco) });
     this.vincos.push(...r.naFolha);
+    this.parar(r.faces);
+  }
+
+  private achatarAba(aba: string, nome?: string) {
+    const r = achatarAba(this.faces, aba, retaPor(...this.lugares.linha(aba, this.aqui)), nome);
+    this.quadro("achatar", r.faces, { tipo: "vale", movimentos: r.movimentos, linhas: r.linhas });
+    this.vincos.push(...r.naFolha);
+    if (nome && !this.repetindo) this.lugares.batizar(nome, [r.dobra], r.faces, r.asa);
     this.parar(r.faces);
   }
 

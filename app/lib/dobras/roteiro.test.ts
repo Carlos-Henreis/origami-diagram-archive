@@ -699,3 +699,49 @@ test("abrir até 100%: o modelo fica achatado e dá para continuar dobrando", ()
   assert.equal(roteiro!.quadros.at(-1)!.acao, "dobrar");
   assert.match(erro(`${sem}      - desdobrar: [popa]\n`), /abrir/);
 });
+
+// Quanto o papel de um quadro estica ou encolhe num instante, na pior borda.
+const estica = (q: Quadro, t: number) =>
+  Math.max(...q.faces.flatMap((f) => {
+    const v = f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), t));
+    return v.flatMap((a, i) => v.slice(i + 1).map((b, j) => {
+      const [p, r] = [f.o[i], f.o[i + 1 + j]];
+      return Math.abs(longe(a, b) / Math.hypot(p[0] - r[0], p[1] - r[1]) - 1);
+    }));
+  }));
+
+test("caixa estrela: achatar a aba é rígido e bate com o PDF", () => {
+  const quadros = modelo("classic-origami-star-box").quadros;
+  const achatadas = quadros.filter((q) => q.acao === "achatar");
+  assert.equal(achatadas.length, 4);
+  for (const q of achatadas) for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    // Entre duas chaves o papel anda em linha reta, e a diferença some no arredondamento.
+    assert.ok(estica(q, t) < 1e-4, `estica ${estica(q, t)}`);
+    assert.ok(rasgo(q, t) < 1e-5, `rasga ${rasgo(q, t)}`);
+  }
+  // Os vincos novos caem na metade do ângulo: o canto do branco fica na altura do desenho 8.
+  const pe = Math.tan(Math.PI / 8) / 2;
+  const alto = pe + pe * Math.tan((3 * Math.PI) / 16) - (pe - (0.5 - pe) * Math.SQRT1_2);
+  const depois = quadros.findLast((q) => q.passo === 7)!;
+  const topo = Math.max(...fim(depois).flat().map((p) => p[1]));
+  const base = Math.min(...fim(depois).flat().map((p) => p[1]));
+  assert.ok(Math.abs(topo - base - Math.SQRT1_2) < 1e-5);
+  assert.ok(fim(depois).flat().some((p) => Math.abs(p[1] - base - alto) < 1e-4 && Math.abs(p[0]) < 1e-5));
+});
+
+test("caixa estrela: a caixa começa e termina exata, e no meio o papel cede pouco", () => {
+  const q = modelo("classic-origami-star-box").quadros.at(-1)!;
+  assert.equal(q.acao, "armar_caixa");
+  assert.ok(q.aproximado && q.armado);
+  assert.ok(estica(q, 0) < 1e-4 && estica(q, 1) < 1e-4, `${estica(q, 0)} ${estica(q, 1)}`);
+  for (let i = 0; i <= 48; i++) {
+    assert.ok(rasgo(q, i / 48) < 1e-4, `rasga em ${i}: ${rasgo(q, i / 48)}`);
+    assert.ok(estica(q, i / 48) < 0.06, `estica em ${i}: ${estica(q, i / 48)}`);
+  }
+});
+
+test("achatar com aba e armar_caixa: avisam quando não dá", () => {
+  assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: canto.base, nome: m }", "achatar: { aba: m }")), /precisa de uma aba de duas camadas/);
+  assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: canto.base, nome: m }", "achatar: { aba: m, tamanho: 5% }")), /não usa "tamanho"/);
+  assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: canto.base, nome: m }", "armar_caixa: { pontas: 90% }")), /precisa da caixa estrela achatada/);
+});

@@ -1,0 +1,69 @@
+# Caixa estrela. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#f7f4ec", verso: "#c0563f" }
+cena: { fundo: "#26323b" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.topo, ate: borda.base, nome: deitado }
+      - vincar: { levar: borda.esquerda, ate: borda.direita, nome: pe }
+      - virar: horizontal
+  - n: 2
+    fazer:
+      - vincar: { levar: canto.sup_esq, ate: canto.inf_dir, nome: diag1 }
+      - vincar: { levar: canto.sup_dir, ate: canto.inf_esq, nome: diag2 }
+      - virar: horizontal
+      - girar: { angulo: 225 }
+  - n: 3
+    fazer:
+      - colapsar: { vales: [deitado, pe], montanhas: [diag1] }
+  - n: 4
+    fazer:
+      - dobrar: { levar: borda.esquerda, ate: diag2, camadas: 2, nome: f1 }
+      - dobrar: { levar: borda.topo, ate: diag2, camadas: 2, nome: f2 }
+  - n: 5
+    fazer:
+      - virar: horizontal
+  - n: 6
+    fazer:
+      - dobrar: { levar: borda.base, ate: diag2, camadas: 2, nome: t1 }
+      - dobrar: { levar: borda.direita, ate: diag2, camadas: 2, nome: t2 }
+      - virar: horizontal
+  - n: 7
+    fazer:
+      - achatar: { aba: f1, nome: asa_1 }
+      - achatar: { aba: f2, nome: asa_2 }
+  - n: 8
+    fazer:
+      - dobrar: { linha: f1, mover: asa_1.ponta, camadas: 2, tipo: montanha, nome: dentro_1 }
+      - dobrar: { linha: f2, mover: asa_2.ponta, camadas: 2, tipo: montanha, nome: dentro_2 }
+  - n: 9
+    texto: Repeat steps 7 and 8 on the rear flap.
+    fazer:
+      - virar: horizontal
+      - achatar: { aba: t1, nome: asa_3 }
+      - achatar: { aba: t2, nome: asa_4 }
+      - dobrar: { linha: t1, mover: asa_3.ponta, camadas: 2, tipo: montanha, nome: dentro_3 }
+      - dobrar: { linha: t2, mover: asa_4.ponta, camadas: 2, tipo: montanha, nome: dentro_4 }
+      - virar: horizontal
+  - n: 10
+    fazer:
+      - dobrar: { linha: { por: deitado.esq, angulo: 0 }, mover: canto.sup_esq, camadas: 2, nome: ponta_1 }
+  - n: 11
+    texto: Fold tip down. Repeat on all four sides.
+    fazer:
+      - virar: horizontal
+      - dobrar: { linha: { por: deitado.esq, angulo: 0 }, mover: canto.inf_dir, camadas: 2, nome: ponta_2 }
+      - virar: horizontal
+      # Vira uma aba, como página, para alcançar a ponta de dentro, e volta.
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: f2.baixo, camadas: 2, nome: pagina_1 }
+      - dobrar: { linha: { por: deitado.esq, angulo: 0 }, mover: canto.sup_dir, camadas: 2, nome: ponta_3 }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: f2.baixo, camadas: 2, nome: volta_1 }
+      - virar: horizontal
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: t1.baixo, camadas: 2, nome: pagina_2 }
+      - dobrar: { linha: { por: deitado.esq, angulo: 0 }, mover: canto.inf_esq, camadas: 2, nome: ponta_4 }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: t1.baixo, camadas: 2, nome: volta_2 }
+      - virar: horizontal
+  - n: 12
+    texto: Open the box and flatten the bottom.
+    fazer:
+      - armar_caixa: { pontas: 90% }

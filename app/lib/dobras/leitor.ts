@@ -315,7 +315,12 @@ class Leitor {
       this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
       if (campos.abrindo !== undefined) this.lista(campos.abrindo, [...aqui, "abrindo"]);
     }
-    if (operacao === "achatar") {
+    if (operacao === "achatar" && campos.aba !== undefined) {
+      this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
+      for (const sobra of ["canto", "tamanho", "camadas"]) {
+        if (campos[sobra] !== undefined) this.erro([...aqui, sobra], `com "aba", o "achatar" não usa "${sobra}"`);
+      }
+    } else if (operacao === "achatar") {
       this.exigir(campos, "canto", aqui, (v, c) => this.referencia(v, c));
       this.exigir(campos, "tamanho", aqui);
     }
@@ -332,6 +337,7 @@ class Leitor {
     if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
       this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
     }
+    if (campos.pontas !== undefined) this.porcentagem(campos.pontas, [...aqui, "pontas"]);
     if (operacao === "abrir") {
       this.exigir(campos, "eixo", aqui, (v, c) => this.linha(v, c));
       this.exigir(campos, "atras", aqui, (v, c) => this.referencia(v, c, "linha"));
