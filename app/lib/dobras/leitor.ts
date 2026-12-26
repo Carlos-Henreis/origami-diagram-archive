@@ -333,10 +333,8 @@ class Leitor {
       this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
     }
     if (operacao === "abrir") {
-      this.exigir(campos, "eixo", aqui, (v, c) => this.referencia(v, c, "linha"));
+      this.exigir(campos, "eixo", aqui, (v, c) => this.linha(v, c));
       this.exigir(campos, "atras", aqui, (v, c) => this.referencia(v, c, "linha"));
-      const q = lerPorcentagem(campos.quanto ?? "50%");
-      if (q !== null && q >= 100) this.erro([...aqui, "quanto"], 'por enquanto, "abrir" vai até menos de 100%');
     }
     if (operacao === "inflar") {
       if (campos.abrindo !== undefined) {

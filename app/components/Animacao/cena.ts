@@ -55,6 +55,7 @@ const DURACAO: Record<Quadro["acao"], number> = {
   girarPeca: 1.2,
   desdobrar: 1.8,
   abrir: 3.4,
+  armar_barco: 4.5,
   desenhar: 2.5,
 };
 

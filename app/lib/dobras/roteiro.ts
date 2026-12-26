@@ -1,4 +1,5 @@
 import { abrir } from "./abrir";
+import { armarBarco } from "./barco";
 import { acompanhar, desdobrar, type Volta } from "./desdobrar";
 import { assentarCamadas } from "./assentar";
 import { colapsar, type Vinco } from "./colapsar";
@@ -68,7 +69,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -177,9 +178,10 @@ class Montador {
     const mapa = (typeof campos === "object" && campos !== null ? campos : {}) as Mapa;
     this.peca = mapa.peca === undefined ? undefined : String(mapa.peca);
     if (this.bolsa) return this.depoisDeInflar(operacao, campos, mapa);
-    if (this.aberto) throw new ErroDobra('depois de "abrir" o modelo está em pé, e não dá para dobrar mais nada');
+    if (this.aberto) throw new ErroDobra('o modelo está aberto, em pé, e não dá para dobrar mais nada');
     if (operacao === "desdobrar") return this.desdobrar(campos);
     if (operacao === "abrir") return this.abrir(mapa);
+    if (operacao === "armar_barco") return this.armarBarco(mapa);
     if (["prega", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "encaixar"].includes(operacao) || (this.peca && operacao !== "vincar")) {
       this.voltas.push({ nomes: [], operacao, antes: [], z: 1 });
     }
@@ -580,10 +582,26 @@ class Montador {
   }
 
   private abrir(campos: Mapa) {
-    const quanto = campos.quanto === undefined ? 0.5 : parseFloat(String(campos.quanto)) / 100;
-    const r = abrir(this.faces, retaPor(...this.lugares.linha(campos.eixo, this.faces)), String(campos.atras), quanto);
-    this.quadro("abrir", r.faces, { movimentos: r.movimentos, parcial: true });
-    this.quadros.at(-1)!.contornos = [this.quadros.at(-1)!.contornos[0], [...this.quadros.at(-1)!.contornos[0], ...r.vinco]];
+    const quanto = Math.min(1, campos.quanto === undefined ? 0.5 : parseFloat(String(campos.quanto)) / 100);
+    const eixo = this.linhaDescrita(campos.eixo);
+    const r = abrir(this.faces, eixo, String(campos.atras), quanto);
+    if (quanto < 1) return this.emPe("abrir", r);
+    // Fechou de novo, no outro sentido: dá para continuar dobrando.
+    this.quadro("abrir", r.faces, { movimentos: r.movimentos });
+    this.vincos.push(...r.vinco.map(([, a, b]): Segmento => [a, b]));
+    this.voltas.push({ nomes: [], operacao: "abrir", antes: [], z: 1 });
+    this.parar(r.faces);
+  }
+
+  private armarBarco(campos: Mapa) {
+    this.emPe("armar_barco", armarBarco(this.faces, campos.quanto === undefined ? 0.8 : parseFloat(String(campos.quanto)) / 100));
+  }
+
+  // O modelo termina aberto, fora do plano. As camadas continuam as mesmas.
+  private emPe(acao: "abrir" | "armar_barco", r: { faces: Face[]; movimentos: Movimento[]; vinco: [number, P, P][] }) {
+    this.quadro(acao, r.faces, { movimentos: r.movimentos, parcial: true });
+    const ultimo = this.quadros.at(-1)!;
+    ultimo.contornos = [ultimo.contornos[0], [...ultimo.contornos[0], ...r.vinco]];
     this.aberto = true;
   }
 
