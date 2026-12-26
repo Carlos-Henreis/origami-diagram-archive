@@ -29,11 +29,17 @@ npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de ca
 npm test            # testes do leitor e da geometria
 ```
 
-Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
+Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
 `camadas` conta a partir da frente. Para dobrar só o papel de trás, escreva `camadas: 3 de tras`: ele vem para a frente por baixo das abas, que levantam para dar passagem. O papel solto que está guardado entre as camadas que se movem vai junto com elas, sem precisar contar.
 
 `vincar` dobra até o fim e abre. Com `quanto: 35%`, o papel só dobra um pouco e volta, para marcar um vinco numa parte presa que não chega a achatar.
+
+`desdobrar: [aba_1, aba_2]` volta dobras pelo nome, da última para a primeira, e deixa os vincos marcados (`desdobrar: todas` volta tudo). Só vale para o que foi feito com `dobrar`.
+
+`abrir: { eixo: meio, atras: costas, quanto: 55% }` empurra as duas pontas de um modelo achatado, que abre em pé como um chapéu (`abrir.ts`). `eixo` é a linha do meio, e `atras` é uma aba das costas. Depois dele não dá para dobrar mais nada.
+
+`colapsar` fecha cada vinco em todas as camadas por onde ele passou. Com muitos vincos, o movimento é exato até onde o papel rígido deixa, e no resto o papel cede um pouco e a tela avisa que é aproximado.
 
 `inflar` sopra a bolsa de ar do modelo (`soprar.ts`). O motor acha a bolsa pelas dobras: em `parados` vão as abas que ficam presas, e `quanto` diz até onde encher. Depois do sopro o papel é curvo, e só dá para `marcar` (afundar os vales e levantar as montanhas), `virar` e `girar`.
 

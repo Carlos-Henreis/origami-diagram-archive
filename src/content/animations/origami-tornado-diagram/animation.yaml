@@ -51,7 +51,44 @@ passos:
       - dobrar: { linha: h5, mover: topo.dir, aba: d5, nome: p5 }
       - dobrar: { linha: { por: h6.esq, angulo: 15.6 }, mover: topo.esq, camadas: todas, nome: d6 }
       - dobrar: { linha: h6, mover: topo.esq, aba: d6, nome: p6 }
-  # O 14 e o 15 são opcionais no PDF, então a animação termina aqui.
   - n: 13
     fazer:
       - girar: { angulo: 14 }
+  # O 14 e o 15 são opcionais no PDF. Desfaz as pregas e abre os dois lados.
+  - n: 14
+    texto: Optional, to lock the pleats. Unfold.
+    fazer:
+      - desdobrar: [lado_esq, lado_dir, d1, d2, d3, d4, d5, d6, p1, p2, p3, p4, p5, p6]
+      - girar: { angulo: -14 }
+  - n: 15
+    texto: Reverse fold.
+    fazer:
+      - colapsar:
+          vales:
+            - d1
+            - d2
+            - d3
+            - d4
+            - d5
+            - d6
+            - { linha: lado_esq, trecho: [h2 x lado_esq, d2 x lado_esq] }
+            - { linha: lado_esq, trecho: [h4 x lado_esq, d4 x lado_esq] }
+            - { linha: lado_esq, trecho: [h6 x lado_esq, d6 x lado_esq] }
+            - { linha: lado_dir, trecho: [h1 x lado_dir, d1 x lado_dir] }
+            - { linha: lado_dir, trecho: [h3 x lado_dir, d3 x lado_dir] }
+            - { linha: lado_dir, trecho: [h5 x lado_dir, d5 x lado_dir] }
+          montanhas:
+            - h1
+            - h2
+            - h3
+            - h4
+            - h5
+            - h6
+            - { linha: lado_esq, trecho: [lado_esq.cima, h2 x lado_esq] }
+            - { linha: lado_esq, trecho: [d2 x lado_esq, h4 x lado_esq] }
+            - { linha: lado_esq, trecho: [d4 x lado_esq, h6 x lado_esq] }
+            - { linha: lado_esq, trecho: [d6 x lado_esq, canto.base] }
+            - { linha: lado_dir, trecho: [lado_dir.cima, h1 x lado_dir] }
+            - { linha: lado_dir, trecho: [d1 x lado_dir, h3 x lado_dir] }
+            - { linha: lado_dir, trecho: [d3 x lado_dir, h5 x lado_dir] }
+            - { linha: lado_dir, trecho: [d5 x lado_dir, canto.base] }

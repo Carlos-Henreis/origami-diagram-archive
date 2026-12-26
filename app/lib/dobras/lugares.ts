@@ -70,8 +70,31 @@ export class Lugares {
     return r.linha;
   }
 
+  // O vinco de ponta a ponta. Um que passou por várias camadas muda de direção
+  // em cada dobra, depois que o papel é aberto. Pedacinhos soltos, de uma aba
+  // que estava no caminho, ficam de fora.
+  linhas(nome: string, faces: Face[]): Segmento[] {
+    const faltam = this.agrupar(this.trechos(nome), faces, nome).map((g) => g.linha);
+    const inteiro = [this.linhaAgora(this.trechos(nome), faces, nome)];
+    for (const s of inteiro) {
+      for (const t of faltam) {
+        if (!inteiro.some((x) => perto(x[0], t[0]) && perto(x[1], t[1])) && s.some((p) => t.some((q) => perto(p, q)))) inteiro.push(t);
+      }
+    }
+    return inteiro;
+  }
+
   // Uma linha dobrada pode estar em vários lugares: vale o que está à vista.
   private linhaAgora(partes: Segmento[], faces: Face[], nome: string, vale: "vista" | "maior" = "vista"): Segmento {
+    const grupos = this.agrupar(partes, faces, nome);
+    const topo = Math.max(...grupos.map((g) => g.camada));
+    return grupos
+      .filter((g) => vale === "maior" || g.camada === topo)
+      .map((g) => g.linha)
+      .sort((a, b) => tamanho(menos(b[1], b[0])) - tamanho(menos(a[1], a[0])))[0];
+  }
+
+  private agrupar(partes: Segmento[], faces: Face[], nome: string): { linha: Segmento; camada: number }[] {
     const grupos: { trechos: Segmento[]; camada: number }[] = [];
     for (const f of faces) {
       for (const parte of partes) {
@@ -91,11 +114,7 @@ export class Lugares {
       const t = trechos.flat().map((p) => aoLongo(reta, p));
       return [soma(reta.p, reta.d, Math.min(...t)), soma(reta.p, reta.d, Math.max(...t))];
     };
-    const topo = Math.max(...grupos.map((g) => g.camada));
-    return grupos
-      .filter((g) => vale === "maior" || g.camada === topo)
-      .map(extremos)
-      .sort((a, b) => tamanho(menos(b[1], b[0])) - tamanho(menos(a[1], a[0])))[0];
+    return grupos.map((g) => ({ linha: extremos(g), camada: g.camada }));
   }
 
   private naFolha(nome: string): { linha: Segmento[] } | { ponto: P } {
@@ -163,6 +182,8 @@ export class Lugares {
       }
     }
     if (achados.length === 1) return achados[0];
+    const nosDois = achados.length > 1 ? achados.filter((p) => [a, b].every((n) => this.linhas(n, faces).some((s) => Math.abs(distancia(retaPor(...s), p)) < EPS * 100 && dentro(p, s)))) : [];
+    if (nosDois.length === 1) return nosDois[0];
     if (achados.length > 1) throw new ErroDobra(`"${a}" e "${b}" se cruzam em mais de um lugar`);
 
     // As linhas podem se cruzar só depois de dobradas.

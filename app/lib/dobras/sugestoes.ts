@@ -31,6 +31,8 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   reversa: ["reversa: { linha: ${}, mover: ${}, camadas: ${} }", "a ponta entra no meio das camadas"],
   inflar: ["inflar: { quanto: ${100%}, parados: [${}] }", "sopra a bolsa de ar"],
   marcar: ["marcar: { vales: [${}], montanhas: [${}] }", "afia os vincos depois do sopro"],
+  desdobrar: ["desdobrar: [${}]", "volta dobras, e deixa o vinco"],
+  abrir: ["abrir: { eixo: ${}, atras: ${}, quanto: ${50%} }", "empurra as pontas e abre"],
   colapsar: ["colapsar: { vales: [${}], montanhas: [${}] }", "fecha vários vincos juntos"],
 };
 
@@ -69,6 +71,8 @@ const DETALHES: Record<string, string> = {
   quanto: "até onde ir",
   parados: "abas que não enchem",
   bolso: "a aba que cobre a ponta",
+  eixo: "a linha do meio",
+  atras: "uma aba das costas",
 };
 
 const VALORES: Record<string, string[]> = {
@@ -102,11 +106,12 @@ const REFERENCIAS = new Set([
   "sopro",
   "abrindo",
   "ampliar",
+  "atras",
   ...SO_LINHA,
 ]);
 
 // Listas de referências que também podem ser escritas uma por linha.
-const LISTAS = new Set(["vales", "montanhas", "abrindo", "em", "parados"]);
+const LISTAS = new Set(["vales", "montanhas", "abrindo", "em", "parados", "desdobrar"]);
 
 type Bloco = { abre: "{" | "["; chave: string | null; atual: string | null; usadas: Set<string>; inicio: number };
 type Lugar = { caminho: string[]; papel: "chave" | "valor"; campo: string | null; usadas: Set<string>; trecho: string };
@@ -284,7 +289,7 @@ function referencias(texto: string, pos: number, campo: string, trecho: string, 
   const dados: Opcao[] = [...nomes]
     .reverse()
     .map(([rotulo, operacao]) => ({ rotulo, grupo: "nome", detalhe: operacao }));
-  if (campo === "aba" || campo === "bolso" || campo === "abrindo") return dados.filter((o) => o.detalhe === "dobrar");
+  if (campo === "aba" || campo === "bolso" || campo === "abrindo" || campo === "atras" || campo === "desdobrar") return dados.filter((o) => o.detalhe === "dobrar");
   const bordas = BORDAS[emCima].map((b): Opcao => ({ rotulo: `borda.${b}`, grupo: "papel" }));
   if (cruza || SO_LINHA.has(campo)) {
     const formas: Opcao[] =

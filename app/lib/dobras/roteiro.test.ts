@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { descrever } from "./leitor";
 import { avanco, mover } from "./movimento";
+import { fronteira } from "./papel";
 import { aplicar, area, contem, sobrepoe, type P } from "./plano";
 import { montarRoteiro, type Quadro } from "./roteiro";
 
@@ -590,17 +591,65 @@ test("inflar com abrindo: precisa do sopro, e de um canto da abertura", () => {
   assert.match(erro(texto.replace("[costas, pes]", "[cabeca]")), /vão só abas dobradas/);
 });
 
-test("kabuto: a silhueta bate com o PDF", () => {
+// A maior distância entre dois lados do mesmo pedaço de papel, num instante.
+const rasgo = (q: Quadro, t: number) => {
+  let pior = 0;
+  const comoFace = (f: (typeof q.faces)[number]) => ({ ...f, camada: 0, abas: [] });
+  q.faces.forEach((a, i) => q.faces.slice(i + 1).forEach((b) => {
+    for (const p of fronteira(comoFace(a), comoFace(b)) ?? []) {
+      const [u, v] = [a, b].map((f) => mover(q.movimentos, f.movimento, aplicar(f.m, p), t));
+      pior = Math.max(pior, longe(u, v));
+    }
+  }));
+  return pior;
+};
+
+test("kabuto: a silhueta bate com o PDF, e o capacete abre sem rasgar", () => {
   const quadros = modelo("kabuto-samurai-helmet-traditional-origami").quadros;
   const q = Math.SQRT1_2 / 2;
-  // Com as pontas dobradas para fora, as orelhas passam da beirada do losango.
   quase(caixa(fim(quadros.findLast((x) => x.passo === 6)!)), [-q, q, -2 * q, 0]);
-  quase(caixa(fim(quadros.at(-1)!)), [-q, q, -q, 0]);
+  quase(caixa(fim(quadros.findLast((x) => x.passo === 11)!)), [-q, q, -q, 0]);
+  const abre = quadros.at(-1)!;
+  assert.equal(abre.acao, "abrir");
+  const z = abre.faces.flatMap((f) => f.o.map((p) => mover(abre.movimentos, f.movimento, aplicar(f.m, p), 1)[2]));
+  assert.ok(Math.max(...z) > 0.1 && Math.min(...z) < -0.1);
+  for (const t of [0.3, 0.7, 1]) assert.ok(rasgo(abre, t) < 1e-5);
 });
 
-test("tornado: seis pregas, com o topo reto no fim e a ponta no lugar", () => {
+test("tornado: seis pregas, desdobra tudo e fecha de novo na mesma forma", () => {
   const quadros = modelo("origami-tornado-diagram").quadros;
   assert.equal(quadros.filter((q) => q.acao === "dobrar" && q.passo >= 10).length, 12);
-  const [x0, x1, y0, y1] = caixa(fim(quadros.findLast((q) => q.acao === "dobrar")!));
-  assert.ok(y1 - y0 < 0.75 && y0 > -0.7072 && x1 - x0 < 0.85);
+  assert.equal(quadros.filter((q) => q.acao === "desdobrar").length, 13);
+  const fechado = quadros.at(-1)!;
+  assert.equal(fechado.acao, "colapsar");
+  // A maior distância entre dois cantos é a mesma de antes de desdobrar.
+  const maior = (l: P[][]) => Math.max(...l.flat().flatMap((p, _, todos) => todos.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
+  assert.ok(Math.abs(maior(fim(fechado)) - maior(fim(quadros.findLast((q) => q.passo === 12)!))) < 1e-4);
+  // Na segunda metade o papel é rígido. Antes disso ele cede um pouco.
+  assert.ok(rasgo(fechado, 0.8) < 1e-5 && rasgo(fechado, 1) < 1e-5);
+  for (const t of [0.1, 0.3, 0.5]) assert.ok(rasgo(fechado, t) < 0.03);
+});
+
+test("desdobrar: a folha volta aberta, com os vincos, mesmo depois de virar", () => {
+  const quadros = modelo("divide-a-square-into-thirds").quadros;
+  const aberta = quadros.findLast((q) => q.passo === 5)!;
+  quase(caixa(fim(aberta)), [-0.5, 0.5, -0.5, 0.5]);
+  assert.ok(aberta.faces.every((f) => f.lados[1] === -1) && new Set(aberta.faces.map((f) => f.camadas[1])).size === 1);
+  // Os dois vincos em pé e os dois deitados caem nos terços.
+  const retas = (passo: number) => quadros.findLast((q) => q.passo === passo && q.acao === "vincar")!.linhas.flat();
+  assert.ok(retas(6).every((p) => Math.abs(p[1] + 1 / 6) < 1e-5));
+  assert.ok(retas(9).every((p) => Math.abs(p[0] - 1 / 6) < 1e-5) && retas(10).every((p) => Math.abs(p[0] + 1 / 6) < 1e-5));
+});
+
+test("desdobrar: avisa quando a dobra não pode voltar ainda", () => {
+  const duas = ["dobrar: { levar: canto.topo, ate: canto.base, nome: a }", "dobrar: { levar: canto.esquerda, ate: canto.direita, camadas: todas, nome: b }"];
+  assert.match(erro(arquivo(QUADRADO, ...duas, "desdobrar: [a]")), /desdobre primeiro "b"/);
+  assert.match(erro(arquivo(QUADRADO, ...duas, "desdobrar: [c]")), /não há uma dobra "c"/);
+  assert.match(erro(arquivo(QUADRADO, "desdobrar: todas")), /não há nada para desdobrar/);
+});
+
+test("A4: a folha cortada tem a proporção de 1 para raiz de 2", () => {
+  const corte = modelo("a4-iso-216-rectangle-from-a-square").quadros.find((q) => q.acao === "cortar")!;
+  const y = corte.linhas.flat().map((p) => p[1]);
+  assert.ok(y.every((v) => Math.abs(0.5 - v - Math.SQRT1_2) < 1e-6));
 });

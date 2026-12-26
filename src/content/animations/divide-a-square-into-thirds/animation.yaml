@@ -1,0 +1,37 @@
+# Dividir um quadrado em terços. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#f7f4ec", verso: "#e0a15a" }
+cena: { fundo: "#3a2f3f" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: borda.direita, nome: meio }
+  - n: 2
+    fazer:
+      - dobrar: { levar: canto.inf_dir, ate: meio.cima, nome: aba }
+  - n: 3
+    fazer:
+      - virar: horizontal
+  # A borda de baixo, dobrada, cruza o lado do papel a dois terços da altura.
+  # A porcentagem é da parte do lado que está à vista: (2/3) / (7/8).
+  - n: 4
+    fazer:
+      - dobrar: { levar: canto.sup_esq, ate: { em: borda.esquerda, a: 76.190476% }, camadas: 1, nome: terco_1 }
+  - n: 5
+    fazer:
+      - desdobrar: todas
+  - n: 6
+    fazer:
+      - vincar: { levar: borda.base, ate: terco_1, nome: terco_2 }
+  # Do 8 ao 12 é opcional: a grade de 3 por 3. O modelo está virado, então a
+  # "esquerda" da folha aparece à direita.
+  - n: 8
+    texto: Optional, to make a 3x3 grid.
+    fazer:
+      - dobrar: { linha: { por: terco_2.dir, angulo: 45 }, mover: canto.inf_esq, nome: quina }
+  - n: 9
+    fazer:
+      - vincar: { linha: { por: quina.baixo, angulo: 90 }, mover: canto.sup_esq, camadas: todas, nome: coluna_1 }
+  - n: 10
+    fazer:
+      - desdobrar: [quina]
+      - vincar: { levar: borda.direita, ate: coluna_1, mover: canto.sup_dir, nome: coluna_2 }

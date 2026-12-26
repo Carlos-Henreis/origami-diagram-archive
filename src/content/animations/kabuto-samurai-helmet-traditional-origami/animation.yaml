@@ -35,3 +35,7 @@ passos:
   - n: 11
     fazer:
       - virar: horizontal
+  # No PDF este também é o 11.
+  - n: 12
+    fazer:
+      - abrir: { eixo: eixo, atras: costas, quanto: 55% }

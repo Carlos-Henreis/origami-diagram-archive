@@ -141,7 +141,15 @@ export function colapsar(faces: Face[], vincos: Vinco[]) {
   }
 
   // ---------- caminho ----------
-  const { chaves, exato } = caminho(blocos.length, juntas, arvore, retas, vincos);
+  // Um bloco escondido atrás de um maior, que vai para o mesmo lugar, acompanha ele.
+  const junto = blocos.map((x, a) =>
+    blocos.reduce(
+      (melhor, y, b) =>
+        tamanhos[b] > tamanhos[melhor] && mesmaMatriz(finais[a], finais[b]) && x.every((f) => y.some((g) => sobrepoe(lugar(f), lugar(g)))) ? b : melhor,
+      a
+    )
+  );
+  const { chaves, exato } = caminho(blocos.length, juntas, arvore, retas, vincos, junto);
   const movimentos: Movimento[] = chaves.map((m) => ({ tipo: "chaves", chaves: m }));
 
   const naFolha: Segmento[] = [];
@@ -185,6 +193,18 @@ function empilhar(
   const acima: [number, number][] = juntas.map(({ a, b, vinco }) =>
     (vincos[vinco].tipo === "vale") === lado(finais[a]) > 0 ? [b, a] : [a, b]
   );
+  // Duas folhas uma sobre a outra, que vão juntas para o mesmo lugar, não trocam de ordem.
+  blocos.forEach((x, a) => {
+    for (let b = a + 1; b < blocos.length; b++) {
+      if (!mesmaMatriz(finais[a], finais[b])) continue;
+      for (const f of x) {
+        const g = blocos[b].find((y) => sobrepoe(lugar(f), lugar(y)));
+        if (!g) continue;
+        acima.push(f.camada > g.camada === lado(finais[a]) > 0 ? [a, b] : [b, a]);
+        break;
+      }
+    }
+  });
   const dobras = juntas.map((j) => {
     const { reta, fim } = retas[j.vinco];
     const s = [reta.p, soma(reta.p, reta.d, fim)].map((p) => aplicar(finais[j.a], p)) as Segmento;
@@ -286,10 +306,55 @@ function resolver(a: number[][], b: number[]) {
   return x;
 }
 
+// Quando o papel cede, as pontas de dois blocos vizinhos não se encontram bem.
+// Cada uma vai para o meio do caminho, e o bloco estica para acompanhar.
+function emendar3(t: M3[], juntas: Junta[], retas: { reta: Reta; fim: number }[]): M3[] {
+  const pontos: number[][] = [];
+  const doBloco = t.map(() => new Set<number>());
+  for (const j of juntas) {
+    const { reta, fim } = retas[j.vinco];
+    for (const p of [reta.p, soma(reta.p, reta.d, fim)]) {
+      let i = pontos.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < EPS * 100);
+      if (i < 0) i = pontos.push([p[0], p[1], 0]) - 1;
+      doBloco[j.a].add(i);
+      doBloco[j.b].add(i);
+    }
+  }
+  let atual = t;
+  for (let volta = 0; volta < 40; volta++) {
+    const somas = pontos.map(() => [0, 0, 0, 0]);
+    atual.forEach((m, b) => doBloco[b].forEach((i) => levar3(m, pontos[i]).concat(1).forEach((v, k) => (somas[i][k] += v))));
+    const meio = somas.map((s) => s.slice(0, 3).map((v) => v / s[3]));
+    atual = atual.map((m, b) => {
+      const meus = [...doBloco[b]];
+      if (!meus.length) return m;
+      const c = [0, 1].map((k) => meus.reduce((s, i) => s + pontos[i][k], 0) / meus.length);
+      // O ajuste mais perto do que o bloco já era.
+      const a = [[1e-3, 0, 0], [0, 1e-3, 0], [0, 0, 1e-3]];
+      const d = [0, 1, 2].map(() => [0, 0, 0]);
+      for (const i of meus) {
+        const x = [pontos[i][0] - c[0], pontos[i][1] - c[1], 1];
+        const falta = levar3(m, pontos[i]).map((v, k) => meio[i][k] - v);
+        x.forEach((u, r) => x.forEach((v, s) => (a[r][s] += u * v)));
+        falta.forEach((f, k) => x.forEach((u, r) => (d[k][r] += f * u)));
+      }
+      const n = m.slice();
+      d.forEach((l, k) => {
+        const [u, v, w] = resolver(a, l);
+        n[k * 4] += u;
+        n[k * 4 + 1] += v;
+        n[k * 4 + 3] += w - u * c[0] - v * c[1];
+      });
+      return n;
+    });
+  }
+  return atual;
+}
+
 // Em cada momento, acha os ângulos dos vincos que mantêm todas as faces rígidas
 // e juntas. Parte do meio do movimento, porque aberto e fechado são pontos em
 // que a conta trava.
-function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Reta; fim: number }[], vincos: Vinco[]) {
+function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Reta; fim: number }[], vincos: Vinco[], junto: number[]) {
   const livres = juntas.filter((j) => !arvore.some((x) => x.id === j.id));
 
   // Vale positivo: o bloco que gira vem para a frente.
@@ -312,12 +377,82 @@ function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Ret
     });
   };
 
-  const projetar = (chute: number[]) => {
+  const alvo = juntas.map((j) => (vincos[j.vinco].tipo === "vale" ? Math.PI : -Math.PI));
+
+  // Com muitos vincos, a mesma conta sai pelo lado dos ângulos, que é bem menor.
+  // Um vinco só mexe nos blocos que vêm depois dele no caminho.
+  const depois = new Map<number, Set<number>>();
+  for (const j of arvore) {
+    const blocos = new Set([j.b]);
+    for (const k of arvore) if (blocos.has(k.a)) blocos.add(k.b);
+    depois.set(j.id, blocos);
+  }
+  const noVinco = (j: Junta) => {
+    const { reta, fim } = retas[j.vinco];
+    return [reta.p, soma(reta.p, reta.d, fim), soma(reta.p, [-reta.d[1], reta.d[0]], fim)];
+  };
+  // Cada momento tem de avançar o seu tanto, senão a conta pula para uma posição
+  // que serve, mas que fica longe do momento anterior.
+  const passoGrande = (angulos: number[], r: number[], avanco: number, perto?: { chute: number[]; peso: number }) => {
+    const n9 = r.length;
+    const t = transformar(angulos);
+    const jac = angulos.map(() => new Float64Array(n9));
+    // Velocidade de um ponto que gira em volta do vinco, visto do bloco "a".
+    const girar = (j: Junta, x: number[], l: Float64Array, em: number, sinal: number) => {
+      const { reta } = retas[j.vinco];
+      const o = levar3(t[j.a], [...reta.p, 0]);
+      const e = levar3(t[j.a], [...soma(reta.p, reta.d), 0]).map((v, i) => (v - o[i]) * j.lado * sinal);
+      const d = x.map((v, i) => v - o[i]);
+      l[em] += e[1] * d[2] - e[2] * d[1];
+      l[em + 1] += e[2] * d[0] - e[0] * d[2];
+      l[em + 2] += e[0] * d[1] - e[1] * d[0];
+    };
+    livres.forEach((j, q) => {
+      const alvo = compor3(t[j.a], giro(retas[j.vinco].reta, angulos[j.id] * j.lado));
+      noVinco(j).forEach((p, k) => {
+        const em = q * 9 + k * 3;
+        const [u, v] = [levar3(t[j.b], [...p, 0]), levar3(alvo, [...p, 0])];
+        for (const g of arvore) {
+          const blocos = depois.get(g.id)!;
+          if (blocos.has(j.b)) girar(g, u, jac[g.id], em, 1);
+          if (blocos.has(j.a)) girar(g, v, jac[g.id], em, -1);
+        }
+        girar(j, v, jac[j.id], em, -1);
+      });
+    });
+    const jtj = jac.map(() => new Array<number>(jac.length).fill(0));
+    for (let i = 0; i < jac.length; i++) {
+      for (let k = i; k < jac.length; k++) {
+        let v = 0;
+        for (let m = 0; m < n9; m++) v += jac[i][m] * jac[k][m];
+        jtj[i][k] = jtj[k][i] = v;
+      }
+    }
+    const topo = Math.max(...jtj.map((l, i) => l[i]));
+    // Perto do lugar certo, menos amortecimento: chega em poucas voltas.
+    const freio = Math.hypot(...r) < 1e-3 ? 1e-8 : 1e-5;
+    const cede = perto?.peso ?? 0;
+    const guia = alvo.map((v) => v / (Math.PI * Math.PI * alvo.length));
+    const falta = angulos.reduce((s, v, i) => s + v * guia[i], 0) - avanco;
+    const forca = topo * alvo.length * 10;
+    jtj.forEach((l, i) => l.forEach((_, k) => (l[k] += guia[i] * guia[k] * forca)));
+    jtj.forEach((l, i) => (l[i] += topo * freio + 1e-14 + cede));
+    return resolver(jtj, jac.map((c, k) => -c.reduce((s, v, i) => s + v * r[i], 0) - guia[k] * falta * forca - (perto ? cede * (angulos[k] - perto.chute[k]) : 0)));
+  };
+
+  const projetar = (chute: number[], avanco: number, cede = 0) => {
     let angulos = chute;
     for (let volta = 0; volta < 200; volta++) {
       const r = sobra(angulos);
       if (Math.hypot(...r) < 1e-9) break;
       const h = 1e-6;
+      if (angulos.length > 20) {
+        const passo = passoGrande(angulos, r, avanco, cede ? { chute, peso: cede } : undefined);
+        const calma = Math.min(1, 0.1 / Math.max(...passo.map(Math.abs)));
+        angulos = angulos.map((v, i) => v + passo[i] * calma);
+        if (cede && Math.max(...passo.map(Math.abs)) < 1e-7) break;
+        continue;
+      }
       const jac = angulos.map((_, k) => sobra(angulos.map((v, i) => (i === k ? v + h : v))).map((v, i) => (v - r[i]) / h));
       const jjt = r.map((_, i) => r.map((_, k) => jac.reduce((s, c) => s + c[i] * c[k], 0)));
       // Com o papel quase plano a conta é mal condicionada: o amortecimento
@@ -332,22 +467,36 @@ function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Ret
     return { angulos, erro: Math.hypot(...sobra(angulos)) };
   };
 
-  const alvo = juntas.map((j) => (vincos[j.vinco].tipo === "vale" ? Math.PI : -Math.PI));
   const meio = QUADROS / 2;
   const lista: number[][] = new Array(QUADROS + 1);
   let pior = 0;
   const guardar = (k: number, chute: number[]) => {
-    const r = projetar(chute);
+    const r = projetar(chute, k / QUADROS);
     lista[k] = r.angulos;
     pior = Math.max(pior, r.erro);
   };
   lista[0] = alvo.map(() => 0);
   lista[QUADROS] = alvo;
-  guardar(meio, alvo.map((v) => v / 2));
-  for (let k = meio + 1; k < QUADROS; k++) guardar(k, lista[k - 1].map((v, i) => v + (alvo[i] - v) / (QUADROS - k + 1)));
-  for (let k = meio - 1; k > 0; k--) guardar(k, lista[k + 1].map((v) => (v * k) / (k + 1)));
+  let firme = 0;
+  if (juntas.length > 20) {
+    // Do fechado para o aberto, com o papel rígido, até onde os ângulos deixam.
+    for (firme = QUADROS; firme > 1; firme--) {
+      const k = firme - 1;
+      const antes = lista[firme];
+      const { angulos, erro } = projetar(antes.map((v) => (v * k) / firme), k / QUADROS);
+      if (erro > 1e-5 || angulos.some((v, i) => v * alvo[i] < 0 || Math.abs(v) > Math.PI + 1e-3 || Math.abs(v - antes[i]) > 0.3)) break;
+      lista[k] = angulos;
+    }
+    // Daí até a folha aberta o papel cede um pouco, como na mão.
+    for (let k = firme - 1; k > 0; k--) lista[k] = projetar(lista[firme].map((v) => (v * k) / firme), k / QUADROS, 1e-3).angulos;
+    if (firme > 1) pior = 1;
+  } else {
+    guardar(meio, alvo.map((v) => v / 2));
+    for (let k = meio + 1; k < QUADROS; k++) guardar(k, lista[k - 1].map((v, i) => v + (alvo[i] - v) / (QUADROS - k + 1)));
+    for (let k = meio - 1; k > 0; k--) guardar(k, lista[k + 1].map((v) => (v * k) / (k + 1)));
+  }
 
-  const quadros = lista.map(transformar);
+  const quadros = lista.map((l, k) => (k > 0 && k < firme ? emendar3(transformar(l), juntas.filter((j) => junto[j.a] === j.a && junto[j.b] === j.b), retas).map((_, b, t) => t[junto[b]]) : transformar(l)));
   return {
     angulos: lista,
     chaves: Array.from({ length: n }, (_, b) => quadros.map((t) => t[b].map((v) => Math.round(v * 1e6) / 1e6))),
