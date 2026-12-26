@@ -1,3 +1,5 @@
+import { abrir } from "./abrir";
+import { acompanhar, desdobrar, type Volta } from "./desdobrar";
 import { assentarCamadas } from "./assentar";
 import { colapsar, type Vinco } from "./colapsar";
 import { achatar, puxar } from "./compostas";
@@ -66,7 +68,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -94,6 +96,8 @@ export type Quadro = {
   linhas: Segmento[];
   // Passo repetido: a tela pode ir mais rápido.
   repetido?: boolean;
+  // Várias dobras voltando em seguida: quanto do tempo normal cada uma leva.
+  ritmo?: number;
   // Depois de inflar o papel é curvo, e a tela desenha esta malha no lugar das faces.
   malha?: Malha;
   desenhos?: Desenho[];
@@ -144,6 +148,9 @@ class Montador {
   private bolsa?: Bolsa;
   // De onde veio a bolsa, para não refazer a conta sem precisar.
   private receita = "";
+  // As dobras que "desdobrar" ainda pode voltar.
+  private voltas: Volta[] = [];
+  private aberto = false;
 
   constructor(papel: Papel) {
     const c = contorno(papel);
@@ -170,6 +177,12 @@ class Montador {
     const mapa = (typeof campos === "object" && campos !== null ? campos : {}) as Mapa;
     this.peca = mapa.peca === undefined ? undefined : String(mapa.peca);
     if (this.bolsa) return this.depoisDeInflar(operacao, campos, mapa);
+    if (this.aberto) throw new ErroDobra('depois de "abrir" o modelo está em pé, e não dá para dobrar mais nada');
+    if (operacao === "desdobrar") return this.desdobrar(campos);
+    if (operacao === "abrir") return this.abrir(mapa);
+    if (["prega", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "encaixar"].includes(operacao) || (this.peca && operacao !== "vincar")) {
+      this.voltas.push({ nomes: [], operacao, antes: [], z: 1 });
+    }
     if (operacao === "marcar") throw new ErroDobra('"marcar" só funciona depois de "inflar"');
     const cortada = this.faces.some((f) => f.peca);
     if (cortada && !this.peca && !["virar", "girar", "ampliar", "desenhar", "repetir"].includes(operacao)) {
@@ -541,7 +554,37 @@ class Montador {
     }
     gravar();
     this.vincos.push(...novos);
-    if (operacao === "dobrar") this.parar(atuais);
+    if (operacao === "dobrar") {
+      this.voltas.push({ nomes: lados.flatMap((l) => l.nome ?? []), operacao, antes, z: tipo === "vale" ? 1 : -1 });
+      this.parar(atuais);
+    }
+  }
+
+  // Volta dobras, da última para a primeira. Os vincos continuam marcados.
+  private desdobrar(campos: unknown) {
+    const nomes = campos === "todas" ? null : new Set((campos as unknown[]).map(String));
+    for (const n of nomes ?? []) if (!this.faces.some((f) => f.abas.includes(n))) throw new ErroDobra(`não há uma dobra "${n}" para desdobrar`);
+    const quantas = nomes ? this.voltas.filter((v) => v.nomes.some((n) => nomes.has(n))).length : this.voltas.length;
+    if (!quantas) throw new ErroDobra("não há nada para desdobrar");
+    for (let i = 0; i < quantas; i++) {
+      const volta = this.voltas.at(-1)!;
+      if (!volta.antes.length) throw new ErroDobra(`"desdobrar" só volta o que foi feito com "dobrar", e antes disso há um "${volta.operacao}"`);
+      if (nomes && !volta.nomes.some((n) => nomes.has(n))) {
+        throw new ErroDobra(`desdobre primeiro ${volta.nomes.length ? `"${volta.nomes.join('" e "')}"` : "a última dobra, que está sem nome"}, que foi feita depois`);
+      }
+      const r = desdobrar(this.faces, volta);
+      this.quadro("desdobrar", r.faces, { movimentos: r.movimentos, ritmo: quantas > 3 ? Math.max(0.3, 3 / quantas) : undefined });
+      this.voltas.pop();
+      this.parar(volta.antes);
+    }
+  }
+
+  private abrir(campos: Mapa) {
+    const quanto = campos.quanto === undefined ? 0.5 : parseFloat(String(campos.quanto)) / 100;
+    const r = abrir(this.faces, retaPor(...this.lugares.linha(campos.eixo, this.faces)), String(campos.atras), quanto);
+    this.quadro("abrir", r.faces, { movimentos: r.movimentos, parcial: true });
+    this.quadros.at(-1)!.contornos = [this.quadros.at(-1)!.contornos[0], [...this.quadros.at(-1)!.contornos[0], ...r.vinco]];
+    this.aberto = true;
   }
 
   // Espelha um vinco pelo eixo em pé, como quem olha vê o modelo.
@@ -635,15 +678,18 @@ class Montador {
 
   private colapsar(campos: Mapa) {
     const vincos = (["vales", "montanhas"] as const).flatMap((campo) =>
-      (campos[campo] as unknown[]).map((v): Vinco => {
+      (campos[campo] as unknown[]).flatMap((v): Vinco[] => {
+        const tipo = campo === "vales" ? "vale" : "montanha";
         const { linha, trecho } = (typeof v === "object" ? v : { linha: v }) as { linha: string; trecho?: unknown[] };
+        // Um vinco com várias retas fecha em todas elas.
+        if (!trecho && /^\w+$/.test(linha)) return this.lugares.linhas(linha, this.faces).map((s) => ({ trecho: s, tipo }));
         let s = this.lugares.linha(linha, this.faces);
         if (trecho) {
           const reta = retaPor(...s);
           const [a, b] = this.limites(reta, trecho).map((t) => soma(reta.p, reta.d, t));
           s = [a, b];
         }
-        return { trecho: s, tipo: campo === "vales" ? "vale" : "montanha" };
+        return [{ trecho: s, tipo }];
       })
     );
     const r = colapsar(this.faces, vincos);
@@ -844,6 +890,7 @@ class Montador {
       }))
     );
     this.quadro("virar", viradas, { eixo });
+    this.voltas = acompanhar(this.voltas, m, true);
     this.parar(viradas);
   }
 
@@ -853,6 +900,7 @@ class Montador {
     const m: Matriz = [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0];
     const giradas = this.faces.map((f) => ({ ...f, m: compor(m, f.m), inicio: { m: f.m, camada: f.camada } }));
     this.quadro("girar", giradas, { angulo });
+    this.voltas = acompanhar(this.voltas, m, false);
     this.parar(giradas);
   }
 }

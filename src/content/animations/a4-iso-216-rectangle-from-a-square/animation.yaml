@@ -1,0 +1,23 @@
+# Retângulo A4 a partir de um quadrado. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#f7f4ec", verso: "#6aa389" }
+cena: { fundo: "#23383a" }
+passos:
+  # Só uma marca perto do canto, sem vincar a diagonal inteira.
+  - n: 1
+    fazer:
+      - vincar: { levar: canto.sup_dir, ate: canto.inf_esq, trecho: [canto.sup_esq, { em: borda.topo, a: 40% }], nome: diagonal }
+  - n: 2
+    fazer:
+      - dobrar: { levar: borda.topo, ate: diagonal, mover: canto.sup_dir, nome: aba }
+  - n: 3
+    fazer:
+      - vincar: { linha: { por: aba.ponta, angulo: 0 }, mover: canto.inf_esq, nome: corte }
+  - n: 4
+    fazer:
+      - desdobrar: [aba]
+  - n: 5
+    fazer:
+      - cortar: { linha: corte, pecas: [a4, sobra] }
+  - n: 6
+    fazer:
+      - girar: { peca: sobra, angulo: 10 }

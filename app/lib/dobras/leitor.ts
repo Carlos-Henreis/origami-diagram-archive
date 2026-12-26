@@ -252,6 +252,14 @@ class Leitor {
       this.referencia(campos, aqui);
       return { operacao, campos, linha: this.linhaDe(aqui) };
     }
+    if (operacao === "desdobrar") {
+      if (campos !== "todas") {
+        this.lista(campos, aqui, (v, c) => {
+          if (typeof v !== "string") this.erro(c, 'em "desdobrar" vão os nomes das dobras, como [aba_1, aba_2]');
+        });
+      }
+      return { operacao, campos, linha: this.linhaDe(aqui) };
+    }
     if (operacao === "desenhar") {
       this.lista(campos, aqui, (forma, c) => this.lerForma(forma, c));
       return { operacao, campos, linha: this.linhaDe(aqui) };
@@ -323,6 +331,12 @@ class Leitor {
     }
     if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
       this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
+    }
+    if (operacao === "abrir") {
+      this.exigir(campos, "eixo", aqui, (v, c) => this.referencia(v, c, "linha"));
+      this.exigir(campos, "atras", aqui, (v, c) => this.referencia(v, c, "linha"));
+      const q = lerPorcentagem(campos.quanto ?? "50%");
+      if (q !== null && q >= 100) this.erro([...aqui, "quanto"], 'por enquanto, "abrir" vai até menos de 100%');
     }
     if (operacao === "inflar") {
       if (campos.abrindo !== undefined) {

@@ -9,6 +9,6 @@ test("página do modelo: mostra a animação completa", () => {
 });
 
 test("página do modelo: sem o campo ou sem o arquivo, não há animação", () => {
-  assert.equal(animacaoDoModelo("kabuto-samurai-helmet-traditional-origami", null), null);
-  assert.equal(animacaoDoModelo("kabuto-samurai-helmet-traditional-origami", "/animations/x/animation.yaml"), null);
+  assert.equal(animacaoDoModelo("origami-tangram-puzzle", null), null);
+  assert.equal(animacaoDoModelo("origami-tangram-puzzle", "/animations/x/animation.yaml"), null);
 });

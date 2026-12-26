@@ -26,6 +26,8 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "colapsar") return "Collapse along the creases";
   if (acao === "inflar") return "Blow to inflate";
   if (acao === "marcar") return "Sharpen the creases";
+  if (acao === "desdobrar") return "Unfold";
+  if (acao === "abrir") return "Push the ends to open";
   if (acao === "desenhar") return "Draw the details";
   return "Enlarged view";
 }
