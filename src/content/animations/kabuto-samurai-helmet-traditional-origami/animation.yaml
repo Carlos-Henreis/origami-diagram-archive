@@ -29,9 +29,11 @@ passos:
   - n: 9
     fazer:
       - virar: horizontal
+  # Para dentro do capacete, e assim as costas ficam da cor da frente.
   - n: 10
+    texto: Fold the flap inside the helmet.
     fazer:
-      - dobrar: { levar: canto.base, ate: centro, camadas: 1, nome: costas }
+      - dobrar: { levar: canto.base, ate: centro, tipo: montanha, camadas: 1, nome: costas }
   - n: 11
     fazer:
       - virar: horizontal

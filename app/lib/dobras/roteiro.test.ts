@@ -653,3 +653,12 @@ test("A4: a folha cortada tem a proporção de 1 para raiz de 2", () => {
   const y = corte.linhas.flat().map((p) => p[1]);
   assert.ok(y.every((v) => Math.abs(0.5 - v - Math.SQRT1_2) < 1e-6));
 });
+
+test("kabuto: a aba das costas entra no capacete, e o branco não aparece por trás", () => {
+  const dobra = modelo("kabuto-samurai-helmet-traditional-origami").quadros.find((q) => q.passo === 10)!;
+  assert.equal(dobra.tipo, "montanha");
+  const aba = dobra.faces.filter((f) => f.movimento !== undefined);
+  const costas = Math.max(...dobra.faces.map((f) => f.camadas[1]));
+  // Fica logo atrás da folha das costas, que é a da frente com o modelo virado.
+  assert.ok(aba.every((f) => f.camadas[1] === costas - 1));
+});
