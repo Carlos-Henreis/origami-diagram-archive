@@ -407,7 +407,10 @@ function esticada(q: Quadro, base: Ponto[], momento: number) {
 }
 
 test("estrela: as quatro travas fecham o hexágono do passo 15", () => {
-  const q = modelo(ESTRELA).quadros.findLast((x) => x.acao === "dobrar")!;
+  const dobras = modelo(ESTRELA).quadros.filter((x) => x.acao === "dobrar");
+  const q = dobras.at(-1)!;
+  // Em cada trava, só a última dobra entra no bolso.
+  assert.deepEqual(dobras.filter((x) => x.noBolso).map((x) => x.passo), [13, 14, 14, 14]);
   quase(caixa(fim(q)), [-0.125, 0.125, -0.5, 0]);
 });
 

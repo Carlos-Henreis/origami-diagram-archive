@@ -71,6 +71,8 @@ export type Quadro = {
   angulo?: number;
   foco?: P;
   noOlho: boolean;
+  // A dobra termina dentro de um bolso, entre duas camadas.
+  noBolso?: boolean;
   // O papel estica um pouco no caminho, mas termina no lugar certo.
   aproximado?: boolean;
   faces: FaceRoteiro[];
@@ -443,6 +445,7 @@ class Montador {
       this.quadro(operacao, espera.faces, {
         tipo,
         noOlho: campos.tamanho !== undefined,
+        noBolso: destino ? true : undefined,
         movimentos: espera.planos.map(({ reta, sentido }) => ({
           tipo: "dobra",
           a: reta.p,
