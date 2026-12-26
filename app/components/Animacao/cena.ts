@@ -61,7 +61,7 @@ const escalarV = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const limitar = (v: number) => Math.max(0, Math.min(1, v));
 
 // Passos repetidos passam mais rápido.
-const duracao = (q: Quadro) => (q.noBolso ? 3.2 : DURACAO[q.acao]) * (q.repetido ? 0.6 : 1);
+const duracao = (q: Quadro) => DURACAO[q.acao] * (q.repetido ? 0.6 : 1);
 
 export function tempos({ quadros }: Roteiro) {
   let total = 0;

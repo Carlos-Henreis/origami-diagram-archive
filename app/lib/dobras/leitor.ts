@@ -349,7 +349,7 @@ class Leitor {
 
     // O nome só vale daqui em diante, por isso é guardado no fim.
     if (campos.nome !== undefined) {
-      const tipo = ["vincar", "dobrar", "reversa"].includes(operacao) ? "linha" : "parte";
+      const tipo = ["vincar", "dobrar", "reversa", "encaixar"].includes(operacao) ? "linha" : "parte";
       this.batizar(campos.nome, tipo, campos.espelhar === "sim", [...aqui, "nome"]);
     }
     return { operacao, campos, linha: this.linhaDe(aqui) };

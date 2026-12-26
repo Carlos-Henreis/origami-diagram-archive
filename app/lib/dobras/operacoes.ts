@@ -18,7 +18,7 @@ export const CAMPOS: Record<string, string[] | null> = {
   transformar: null,
   reversa: ["linha", "canto", "tamanho", "mover", "lado", "camadas", "peca", "nome"],
   cortar: ["linha", "pecas"],
-  encaixar: ["levar", "ate", "linha", "mover", "camadas", "bolso", "peca"],
+  encaixar: ["levar", "ate", "linha", "mover", "camadas", "trecho", "bolso", "peca", "nome"],
   afundar: null,
   inflar: ["sopro", "quanto", "parados"],
   marcar: ["vales", "montanhas"],

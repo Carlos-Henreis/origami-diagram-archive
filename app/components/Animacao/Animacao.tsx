@@ -7,10 +7,10 @@ import type { criarCena } from "./cena";
 
 type Cena = ReturnType<typeof criarCena>;
 
-function titulo({ acao, tipo, noBolso }: Quadro) {
+function titulo({ acao, tipo }: Quadro) {
   const lado = tipo === "montanha" ? "mountain" : "valley";
   if (acao === "vincar") return `Fold and unfold (${lado})`;
-  if (noBolso || acao === "encaixar") return "Insert into pocket";
+  if (acao === "encaixar") return "Insert into pocket";
   if (acao === "dobrar") return tipo === "montanha" ? "Mountain fold" : "Valley fold";
   if (acao === "prega") return "Pleat fold";
   if (acao === "virar") return "Turn the paper over";

@@ -59,23 +59,24 @@ passos:
   - n: 12
     fazer:
       - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba.ponta, camadas: 2, trecho: [aba.baixo, aba.ponta], nome: trava }
+  # O bolso é a própria aba: a ponta entra entre as duas metades dela.
   - n: 13
     fazer:
-      - dobrar: { linha: { por: trava.baixo, angulo: 45 }, mover: aba.baixo, camadas: 4, trecho: [trava.baixo, aba.baixo], destino: entre 4 e 5, nome: quina }
+      - encaixar: { linha: { por: trava.baixo, angulo: 45 }, mover: aba.baixo, camadas: 4, trecho: [trava.baixo, aba.baixo], bolso: trava, nome: quina }
   - n: 14
     texto: Repeat steps 11-13 on the other three flaps.
     fazer:
       - dobrar: { linha: meia, mover: q3.esq, camadas: 2, nome: aba_2 }
       - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba_2.ponta, camadas: 2, trecho: [aba_2.baixo, aba_2.ponta], nome: trava_2 }
-      - dobrar: { linha: { por: trava_2.baixo, angulo: -45 }, mover: aba_2.baixo, camadas: 4, trecho: [trava_2.baixo, aba_2.baixo], destino: entre 4 e 5, nome: quina_2 }
+      - encaixar: { linha: { por: trava_2.baixo, angulo: -45 }, mover: aba_2.baixo, camadas: 4, trecho: [trava_2.baixo, aba_2.baixo], bolso: trava_2, nome: quina_2 }
       - virar: horizontal
       - vincar: { linha: { em: borda.topo, a: 25%, angulo: 90 }, mover: q2.esq, camadas: 2, nome: meia_tras }
       - dobrar: { linha: { em: borda.topo, a: 75%, angulo: 90 }, mover: q1.esq, camadas: 2, nome: aba_3 }
       - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba_3.ponta, camadas: 2, trecho: [aba_3.baixo, aba_3.ponta], nome: trava_3 }
-      - dobrar: { linha: { por: trava_3.baixo, angulo: 45 }, mover: aba_3.baixo, camadas: 4, trecho: [trava_3.baixo, aba_3.baixo], destino: entre 4 e 5, nome: quina_3 }
+      - encaixar: { linha: { por: trava_3.baixo, angulo: 45 }, mover: aba_3.baixo, camadas: 4, trecho: [trava_3.baixo, aba_3.baixo], bolso: trava_3, nome: quina_3 }
       - dobrar: { linha: meia_tras, mover: q2.esq, camadas: 2, nome: aba_4 }
       - dobrar: { linha: { por: centro, angulo: 90 }, mover: aba_4.ponta, camadas: 2, trecho: [aba_4.baixo, aba_4.ponta], nome: trava_4 }
-      - dobrar: { linha: { por: trava_4.baixo, angulo: -45 }, mover: aba_4.baixo, camadas: 4, trecho: [trava_4.baixo, aba_4.baixo], destino: entre 4 e 5, nome: quina_4 }
+      - encaixar: { linha: { por: trava_4.baixo, angulo: -45 }, mover: aba_4.baixo, camadas: 4, trecho: [trava_4.baixo, aba_4.baixo], bolso: trava_4, nome: quina_4 }
   - n: 15
     texto: Blow in at the bottom tip to inflate.
     fazer:

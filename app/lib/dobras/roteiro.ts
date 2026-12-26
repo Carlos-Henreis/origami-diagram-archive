@@ -33,7 +33,6 @@ import {
   type Reta,
   type Segmento,
 } from "./plano";
-import { abrirBolso } from "./bolso";
 import { cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, virarPeca } from "./pecas";
 import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
@@ -72,8 +71,6 @@ export type Quadro = {
   angulo?: number;
   foco?: P;
   noOlho: boolean;
-  // A dobra termina dentro de um bolso, entre duas camadas.
-  noBolso?: boolean;
   // O papel estica um pouco no caminho, mas termina no lugar certo.
   aproximado?: boolean;
   faces: FaceRoteiro[];
@@ -443,18 +440,15 @@ class Montador {
     let espera: { faces: Face[]; planos: Plano[] } | null = null;
     const gravar = () => {
       if (!espera) return;
-      const movimentos = espera.planos.map(({ reta, sentido }): Movimento => ({
-        tipo: "dobra",
-        a: reta.p,
-        n: soma([0, 0], normal(reta.d), sentido),
-        z: tipo === "vale" ? 1 : -1,
-      }));
-      const bolso = destino && tipo === "vale" ? abrirBolso(espera.faces, movimentos) : null;
-      this.quadro(operacao, bolso?.faces ?? espera.faces, {
+      this.quadro(operacao, espera.faces, {
         tipo,
         noOlho: campos.tamanho !== undefined,
-        noBolso: destino ? true : undefined,
-        movimentos: bolso?.movimentos ?? movimentos,
+        movimentos: espera.planos.map(({ reta, sentido }) => ({
+          tipo: "dobra",
+          a: reta.p,
+          n: soma([0, 0], normal(reta.d), sentido),
+          z: tipo === "vale" ? 1 : -1,
+        })),
         linhas: espera.planos.flatMap((p) => juntar(p.vinco)),
       });
       espera = null;
@@ -745,9 +739,15 @@ class Montador {
 
   private encaixar(campos: Mapa) {
     const { reta, sentido } = this.onde(campos);
-    const escolha: Escolha = { camadas: campos.camadas as Escolha["camadas"], peca: this.peca };
+    const escolha: Escolha = {
+      camadas: campos.camadas as Escolha["camadas"],
+      peca: this.peca,
+      entre: campos.trecho ? this.limites(reta, campos.trecho as unknown[]) : undefined,
+    };
+    const antes = this.faces;
+    const nome = campos.nome && !this.repetindo ? String(campos.nome) : undefined;
     const plano = planejar(this.faces, reta, sentido, "vale", escolha);
-    const r = encaixar(plano, String(campos.bolso));
+    const r = encaixar(plano, String(campos.bolso), nome);
     const emendas = r.tiras.flatMap((a, i) =>
       r.tiras.flatMap((b, j): [number, number, P, P][] => {
         if (i === j || a.movimento === undefined || b.movimento === undefined || !mesmaMatriz(a.m, b.m)) return [];
@@ -755,7 +755,8 @@ class Montador {
         return s ? [[i, j, ...s]] : [];
       })
     );
-    this.quadro("encaixar", r.tiras, { tipo: "vale", movimentos: r.movimentos, linhas: juntar(plano.vinco), emendas });
+    if (nome) this.lugares.batizar(nome, plano.vincoNaFolha, antes, plano.movem);
+    this.quadro("encaixar", r.tiras, { tipo: "vale", aproximado: r.aproximado, movimentos: r.movimentos, linhas: juntar(plano.vinco), emendas });
     this.vincos.push(...plano.vincoNaFolha);
     this.parar(r.faces);
   }
