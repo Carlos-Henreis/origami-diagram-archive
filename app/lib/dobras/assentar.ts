@@ -17,7 +17,7 @@ export function assentarCamadas(roteiro: Roteiro): Roteiro {
         }));
         return emendar(q.faces.map((f) => f.camadas[k]), lugares, planas?.[k] ?? []);
       });
-      return { ...q, faces: q.faces.map((f, i) => ({ ...f, camadas: [antes[i], q.armado ? f.camadas[1] : depois[i]] as [number, number] })) };
+      return { ...q, faces: q.faces.map((f, i) => ({ ...f, camadas: [q.erguido ? f.camadas[0] : antes[i], q.armado ? f.camadas[1] : depois[i]] as [number, number] })) };
     }),
   };
 }

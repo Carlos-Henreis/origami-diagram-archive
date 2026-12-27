@@ -2,6 +2,7 @@ import { achatarAba } from "./aba";
 import { abrir } from "./abrir";
 import { armarBarco } from "./barco";
 import { armarCaixa } from "./caixa";
+import { arredondar, enrolar, levantar, montarCesta, type Cesta, type Passo } from "./cesta";
 import { acompanhar, desdobrar, type Volta } from "./desdobrar";
 import { assentarCamadas } from "./assentar";
 import { colapsar, type Vinco } from "./colapsar";
@@ -71,7 +72,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -103,6 +104,8 @@ export type Quadro = {
   ritmo?: number;
   // O modelo termina armado, e cada parede já conta as camadas dela, para fora.
   armado?: boolean;
+  // O modelo já começa este quadro em pé.
+  erguido?: boolean;
   // Depois de inflar o papel é curvo, e a tela desenha esta malha no lugar das faces.
   malha?: Malha;
   desenhos?: Desenho[];
@@ -156,6 +159,8 @@ class Montador {
   // As dobras que "desdobrar" ainda pode voltar.
   private voltas: Volta[] = [];
   private aberto = false;
+  // A cesta que está sendo montada, depois da primeira parede em pé.
+  private cesta?: Cesta;
 
   constructor(papel: Papel) {
     const c = contorno(papel);
@@ -182,6 +187,7 @@ class Montador {
     const mapa = (typeof campos === "object" && campos !== null ? campos : {}) as Mapa;
     this.peca = mapa.peca === undefined ? undefined : String(mapa.peca);
     if (this.bolsa) return this.depoisDeInflar(operacao, campos, mapa);
+    if (operacao === "levantar" || operacao === "arredondar" || operacao === "enrolar") return this.armarCesta(operacao, mapa);
     if (this.aberto) throw new ErroDobra('o modelo está aberto, em pé, e não dá para dobrar mais nada');
     if (operacao === "desdobrar") return this.desdobrar(campos);
     if (operacao === "abrir") return this.abrir(mapa);
@@ -605,6 +611,32 @@ class Montador {
   private armarCaixa(campos: Mapa) {
     const pontas = campos.pontas === undefined ? 0.9 : parseFloat(String(campos.pontas)) / 100;
     this.emPe("armar_caixa", armarCaixa(this.faces, pontas), { aproximado: true, armado: true });
+  }
+
+  // A cesta sobe em várias etapas, e cada uma começa de onde a outra parou.
+  private armarCesta(operacao: "levantar" | "arredondar" | "enrolar", campos: Mapa) {
+    if (this.aberto && !this.cesta) throw new ErroDobra('o modelo está aberto, em pé, e não dá para dobrar mais nada');
+    const nome = String(campos.linha);
+    const comeca = !this.cesta;
+    if (!this.cesta && operacao !== "levantar") throw new ErroDobra(`antes de "${operacao}", levante as duas paredes com "levantar"`);
+    if (comeca && campos.barra === undefined) throw new ErroDobra('na primeira parede, diga em "barra" o vinco em que a beirada das pontas dobra');
+    if (!comeca && campos.barra !== undefined) throw new ErroDobra('"barra" vai só na primeira parede: ela já dobrou');
+    const cesta = this.cesta ?? montarCesta(this.faces, this.lugares.trechos(nome), nome, this.lugares.trechos(String(campos.barra)), juntar(this.vincos));
+    let r: Passo & { malha?: Malha };
+    if (operacao === "levantar") r = levantar(cesta, this.lugares.trechos(nome), nome);
+    else if (operacao === "enrolar") r = enrolar(cesta, this.lugares.trechos(nome), nome);
+    else r = arredondar(cesta, campos.quanto === undefined ? 1 : Math.min(1, parseFloat(String(campos.quanto)) / 100));
+    this.quadro(operacao, r.faces, {
+      movimentos: r.movimentos,
+      parcial: true,
+      armado: true,
+      erguido: !comeca || undefined,
+      aproximado: comeca || r.malha ? true : undefined,
+      malha: r.malha,
+    });
+    this.quadros.at(-1)!.contornos = r.contornos;
+    this.cesta = cesta;
+    this.aberto = true;
   }
 
   // O modelo termina aberto, fora do plano. As camadas continuam as mesmas.

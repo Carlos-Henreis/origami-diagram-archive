@@ -57,6 +57,9 @@ const DURACAO: Record<Quadro["acao"], number> = {
   abrir: 3.4,
   armar_barco: 4.5,
   armar_caixa: 6,
+  levantar: 4,
+  arredondar: 2.4,
+  enrolar: 2.8,
   desenhar: 2.5,
 };
 
@@ -282,6 +285,17 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
     trocar(frente.geometry, "position", triangulos);
     trocar(verso.geometry, "position", invertidos);
     if (curva) {
+      // Num modelo com partes curvas e partes planas, as planas entram depois.
+      for (let i = luz[0].length; i < triangulos.length; i += 9) {
+        const [a, b, c] = [0, 3, 6].map((k) => triangulos.slice(i + k, i + k + 3));
+        const [u, v] = [b.map((x, j) => x - a[j]), c.map((x, j) => x - a[j])];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const l = Math.hypot(...n) || 1;
+        for (let k = 0; k < 3; k++) {
+          luz[0].push(...n.map((x) => x / l));
+          luz[1].push(...n.map((x) => -x / l));
+        }
+      }
       trocar(frente.geometry, "normal", luz[0]);
       trocar(verso.geometry, "normal", luz[1]);
     } else {

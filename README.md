@@ -29,7 +29,7 @@ npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de ca
 npm test            # testes do leitor e da geometria
 ```
 
-Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega, ou numa aba de duas camadas), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `armar_caixa`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
+Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega, ou numa aba de duas camadas), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `armar_caixa`, `levantar`, `arredondar`, `enrolar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
 `camadas` conta a partir da frente. Para dobrar só o papel de trás, escreva `camadas: 3 de tras`: ele vem para a frente por baixo das abas, que levantam para dar passagem. O papel solto que está guardado entre as camadas que se movem vai junto com elas, sem precisar contar.
 
@@ -44,6 +44,14 @@ Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animaç
 `achatar: { aba: f1, nome: asa_1 }` abre uma aba de duas camadas e achata em cima da própria dobra (`aba.ts`). O movimento é exato, e os dois vincos novos caem sozinhos na metade do ângulo. `nome` batiza a parte que virou para o outro lado: `asa_1.ponta` é a ponta dela.
 
 `armar_caixa: { pontas: 90% }` é o último passo da caixa estrela (`caixa.ts`): abre a boca, achata o fundo e abre as quatro pontas. Em `pontas`, 0% deixa as pontas encostadas nas paredes e 100% deixa na horizontal. Papel rígido não chega até essa caixa, então no meio do caminho ele cede um pouco (menos de 6%), e a tela avisa que é aproximado. O começo e o fim são exatos.
+
+Uma cesta com fundo de saco de papel sobe em etapas (`cesta.ts`). Antes, as duas pontas ficam dobradas para dentro:
+
+- `levantar: { linha: f1, barra: v15 }` sobe a parede daquele lado do fundo, e as pontas fecham em volta dela com a dobra diagonal. `barra` é o vinco da beirada das pontas, e vale para as duas: ela dobra junto, para dentro do lado dessa parede e para fora do outro. Assim, no fim, as barras ficam escondidas entre as abas. Só a barra cede um pouco no caminho; o resto é exato. Depois use `levantar: { linha: f2 }`, sem `barra`, para a parede do outro lado.
+- `arredondar: { quanto: 100% }` transforma a boca num oval do mesmo tamanho. O fundo continua retangular.
+- `enrolar: { linha: c1 }` dobra a borda para dentro em volta da boca toda, na altura daquele vinco. Repita com o vinco de baixo para dar outra volta. É aproximado: no meio do giro a faixa encolhe nas curvas, onde o papel de verdade enruga.
+
+As paredes curvas usam a mesma malha do `inflar`, e o fundo continua em faces planas no mesmo quadro.
 
 `colapsar` fecha cada vinco em todas as camadas por onde ele passou. Com muitos vincos, o movimento é exato até onde o papel rígido deixa, e no resto o papel cede um pouco e a tela avisa que é aproximado.
 

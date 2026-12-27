@@ -745,3 +745,77 @@ test("achatar com aba e armar_caixa: avisam quando não dá", () => {
   assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: canto.base, nome: m }", "achatar: { aba: m, tamanho: 5% }")), /não usa "tamanho"/);
   assert.match(erro(arquivo(QUADRADO, "dobrar: { levar: canto.topo, ate: canto.base, nome: m }", "armar_caixa: { pontas: 90% }")), /precisa da caixa estrela achatada/);
 });
+
+test("cesta: as paredes sobem e as pontas fecham sem rasgar, com as barras escondidas", () => {
+  const quadros = modelo("origami-oval-basket").quadros;
+  const sobem = quadros.filter((q) => q.acao === "levantar");
+  assert.deepEqual(sobem.map((q) => q.passo), [18, 20]);
+  for (const q of sobem) for (let i = 0; i <= 24; i++) {
+    assert.ok(rasgo(q, i / 24) < 1e-5, `passo ${q.passo}, ${i}: ${rasgo(q, i / 24)}`);
+    // Só a barra das pontas cede, e só enquanto a primeira parede sobe.
+    const semBarra = { ...q, faces: q.faces.filter((f) => f.o.every((p) => Math.abs(p[0]) < 0.4376)) };
+    assert.ok(estica(semBarra, i / 24) < 1e-5);
+    if (q.passo === 20 || i === 24) assert.ok(estica(q, i / 24) < 1e-5);
+  }
+  // A segunda parede começa onde a primeira terminou.
+  const [a, b] = sobem;
+  a.faces.forEach((f, i) => f.o.forEach((p) => {
+    const g = b.faces[i];
+    assert.ok(longe(mover(a.movimentos, f.movimento, aplicar(f.m, p), 1), mover(b.movimentos, g.movimento, aplicar(g.m, p), 0)) < 1e-5);
+  }));
+  // Onde cada camada fica de verdade: a altura dela, na direção em que a face está virada.
+  const alturas = (q: Quadro, para: (v: number[]) => number, vale: (p: P[]) => boolean) =>
+    q.faces.filter((f) => vale(f.o)).map((f) => {
+      const [o, x, y] = [[0, 0], [1, 0], [0, 1]].map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p as P), 1));
+      const [u, v] = [x.map((n, i) => n - o[i]), y.map((n, i) => n - o[i])];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      return Math.round(para(n) * f.camadas[1] * f.lados[1]) + 0;
+    });
+  // O fundo inclina 0,7 para trás. Tudo que dobrou nas pontas fica em cima dele, dentro da cesta.
+  const paraCima = ([, y, z]: number[]) => y * Math.sin(0.7) + z * Math.cos(0.7);
+  for (const q of [a, b, modelo("origami-oval-basket").quadros.at(-1)!]) {
+    const doFundo = alturas(q, paraCima, (o) => o.every((p) => Math.abs(p[1]) < 0.1251 && Math.abs(p[0]) > 0.2499) && o.some((p) => Math.abs(p[0]) > 0.3));
+    assert.ok(doFundo.length === 16 && doFundo.every((h) => h > 0), doFundo.join());
+  }
+  // Na ponta direita, contando para dentro da cesta: aba, as duas barras, aba.
+  const daPonta = (sinal: number, barra: boolean) =>
+    alturas(b, ([x]) => -x, (o) => o.every((p) => p[1] * sinal > 0.124 && p[0] > (barra ? 0.437 : 0.249)) && o.some((p) => p[0] > 0.45) === barra);
+  assert.deepEqual([daPonta(1, false), daPonta(1, true), daPonta(-1, true), daPonta(-1, false)], [[0], [1], [1], [2]]);
+  // No fim as pontas fecham a boca.
+  const beirada = b.faces.flatMap((f) => f.o.filter((p) => Math.abs(p[1]) > 0.499).map((p) => mover(b.movimentos, f.movimento, aplicar(f.m, p), 1)));
+  assert.ok(Math.abs(Math.max(...beirada.map((v) => v[0])) - 0.25) < 1e-5);
+});
+
+test("cesta: a boca vira oval sem mudar de tamanho, e a borda enrola inteira para dentro", () => {
+  const quadros = modelo("origami-oval-basket").quadros;
+  const curvos = quadros.filter((q) => q.malha);
+  assert.deepEqual(curvos.map((q) => q.acao), ["arredondar", "enrolar", "enrolar"]);
+  const pontos = (q: Quadro, k: number) => {
+    const m = q.malha!.momentos.at(k)!;
+    return Array.from({ length: m.length / 3 }, (_, i): [number, number, number] => [m[i * 3] / 1e4, m[i * 3 + 1] / 1e4, m[i * 3 + 2] / 1e4]);
+  };
+  // Cada quadro começa onde o anterior parou.
+  for (const i of [1, 2]) {
+    const [a, b] = [pontos(curvos[i - 1], -1), pontos(curvos[i], 0)];
+    assert.ok(a.every((v, k) => longe(v, b[k]) < 1e-3));
+  }
+  // Os lados dos triângulos no começo e no fim: o papel não muda de medida.
+  const lados = (q: Quadro, k: number) => {
+    const l = pontos(q, k);
+    return q.malha!.triangulos.flatMap((t) => t.map((c, j) => longe(l[q.malha!.cantos[c][0]], l[q.malha!.cantos[t[(j + 1) % 3]][0]])));
+  };
+  const medida = lados(curvos[0], 0);
+  curvos.forEach((q) => lados(q, -1).forEach((d, i) => {
+    if (medida[i] > 0.02) assert.ok(Math.abs(d / medida[i] - 1) < 0.08, `${q.passo}: ${d / medida[i] - 1}`);
+  }));
+});
+
+test("cesta: avisa quando a ordem ou o papel não servem", () => {
+  const texto = readFileSync("src/content/animations/origami-oval-basket/animation.yaml", "utf8");
+  assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: canto.base, nome: m }", "levantar: { linha: m, barra: m }")), /precisa/);
+  assert.match(erro(texto.replace(", barra: v15", "")), /diga em "barra"/);
+  assert.match(erro(texto.replace("levantar: { linha: f2 }", "enrolar: { linha: c1 }")), /levante as duas paredes/);
+  assert.match(erro(texto.replace("levantar: { linha: f2 }", "levantar: { linha: f1 }")), /já está em pé/);
+  assert.match(erro(texto.replace("enrolar: { linha: c1 }", "enrolar: { linha: f1 }")), /não é um vinco que dá a volta/);
+  assert.match(erro(texto + "      - virar: horizontal\n"), /em pé/);
+});
