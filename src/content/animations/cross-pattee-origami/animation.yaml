@@ -1,0 +1,101 @@
+# Cruz patada: duas peças iguais, de papel 2:1. "n" é o número do passo no PDF.
+# Os passos 1 a 3 do PDF só cortam um quadrado ao meio, para ter as duas folhas.
+cena: { fundo: "#26323b" }
+pecas:
+  unidade:
+    papel: { proporcao: "2:1", em_cima: lado, frente: "#fbf7f2", verso: "#de8886" }
+    passos:
+      - n: 4
+        fazer:
+          - vincar: { levar: borda.esquerda, ate: borda.direita, nome: pe }
+          - vincar: { levar: borda.topo, ate: borda.base, nome: deitado }
+      - n: 5
+        fazer:
+          - vincar: { levar: canto.sup_esq, ate: pe.baixo, nome: a1 }
+          - vincar: { levar: canto.inf_esq, ate: pe.cima, nome: a2 }
+          - vincar: { levar: canto.sup_dir, ate: pe.baixo, nome: b1 }
+          - vincar: { levar: canto.inf_dir, ate: pe.cima, nome: b2 }
+      - n: 6
+        fazer:
+          - vincar: { levar: borda.topo, ate: deitado, nome: h1 }
+          - vincar: { levar: borda.base, ate: deitado, nome: h2 }
+      - n: 7
+        fazer:
+          - vincar: { levar: borda.esquerda, ate: pe, tipo: montanha, nome: v1 }
+          - vincar: { levar: borda.direita, ate: pe, tipo: montanha, nome: v2 }
+      - n: 8
+        fazer:
+          - colapsar: { vales: [a1, a2, b1, b2], montanhas: [v1, v2] }
+      - n: 9
+        fazer:
+          - virar: horizontal
+      - n: 10
+        fazer:
+          - colapsar:
+              vales:
+                - { levar: a1 x a2, ate: centro, camada: 1 }
+                - { levar: b1 x b2, ate: centro, camada: 1 }
+                - { por: centro, angulo: 45, camada: 2 }
+                - { por: centro, angulo: 135, camada: 2 }
+              montanhas:
+                - { levar: pe.cima, ate: centro, camada: 1 }
+                - { levar: pe.baixo, ate: centro, camada: 1 }
+              abrir:
+                - { linha: a1, trecho: [a1 x h1, pe.cima] }
+                - { linha: b1, trecho: [b1 x h1, pe.cima] }
+                - { linha: a2, trecho: [a2 x h2, pe.baixo] }
+                - { linha: b2, trecho: [b2 x h2, pe.baixo] }
+      - n: 11
+        fazer:
+          - virar: horizontal
+      - n: 12
+        fazer:
+          - dobrar: { levar: h1 x pe, ate: pe.cima, camadas: 4, nome: n1 }
+          - dobrar: { levar: h2 x pe, ate: pe.baixo, camadas: 4, nome: n2 }
+          - virar: horizontal
+          - girar: { angulo: 90 }
+      - n: 13
+        fazer:
+          - vincar: { levar: borda.direita x deitado, ate: b1, por: n2 x b2, mover: canto.inf_dir, camadas: 2, trecho: [n2 x b2, borda.direita], nome: d1 }
+      - n: 14
+        fazer:
+          - vincar: { levar: b1, ate: d1, mover: canto.inf_dir, camadas: 2, trecho: [n2 x b2, borda.direita], nome: e1 }
+      - n: 15
+        texto: Push the corner in, between the layers.
+        fazer:
+          - reversa: { linha: e1, mover: canto.inf_dir, camadas: 2, nome: r1 }
+      - n: 16
+        fazer:
+          - encaixar: { linha: { por: borda.direita x deitado, angulo: 0 }, mover: canto.inf_dir, camadas: 2 }
+      - n: 17
+        texto: Repeat steps 13 to 16 on the opposite flap.
+        fazer:
+          - vincar: { levar: borda.direita x deitado, ate: b2, por: n1 x b1, mover: canto.sup_dir, camadas: 2, trecho: [n1 x b1, borda.direita], nome: d2 }
+          - vincar: { levar: b2, ate: d2, mover: canto.sup_dir, camadas: 2, trecho: [n1 x b1, borda.direita], nome: e2 }
+          - reversa: { linha: e2, mover: canto.sup_dir, camadas: 2, nome: r2 }
+          - encaixar: { linha: { por: borda.direita x deitado, angulo: 0 }, mover: canto.sup_dir, camadas: 2 }
+      - n: 18
+        fazer:
+          - girar: { angulo: 180 }
+      - n: 19
+        texto: Repeat steps 13 to 17.
+        fazer:
+          - vincar: { levar: borda.esquerda x deitado, ate: a2, por: n1 x a1, mover: canto.sup_esq, camadas: 2, trecho: [n1 x a1, borda.esquerda], nome: d3 }
+          - vincar: { levar: a2, ate: d3, mover: canto.sup_esq, camadas: 2, trecho: [n1 x a1, borda.esquerda], nome: e3 }
+          - reversa: { linha: e3, mover: canto.sup_esq, camadas: 2, nome: r3 }
+          - encaixar: { linha: { por: borda.esquerda x deitado, angulo: 0 }, mover: canto.sup_esq, camadas: 2 }
+          - vincar: { levar: borda.esquerda x deitado, ate: a1, por: n2 x a2, mover: canto.inf_esq, camadas: 2, trecho: [n2 x a2, borda.esquerda], nome: d4 }
+          - vincar: { levar: a1, ate: d4, mover: canto.inf_esq, camadas: 2, trecho: [n2 x a2, borda.esquerda], nome: e4 }
+          - reversa: { linha: e4, mover: canto.inf_esq, camadas: 2, nome: r4 }
+          - encaixar: { linha: { por: borda.esquerda x deitado, angulo: 0 }, mover: canto.inf_esq, camadas: 2 }
+montagem:
+  usar: { a: unidade, b: unidade }
+  passos:
+    - n: 20
+      texto: One complete unit. Make another one.
+      fazer:
+        - girar: { peca: b, angulo: 90 }
+    - n: 21
+      texto: Connect them. Each bar slides under the loose tips of the other unit.
+      fazer:
+        - juntar: { peca: b, em: a, camadas: 4 }

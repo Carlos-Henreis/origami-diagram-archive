@@ -61,6 +61,8 @@ Um item de `vales` ou `montanhas` pode ser um vinco pelo nome, um pedaço dele (
 
 Com `camadas: 2`, `colapsar` fecha só as duas camadas da frente, como numa dobra pétala. Onde elas se prendem ao resto, a dobra antiga abre sozinha se for preciso.
 
+Um item também aceita `camada: 1`, que faz o vinco só naquela camada, contando da frente, e pode ser escrito como em `dobrar`: `{ levar: pe.cima, ate: centro, camada: 1 }`. Em `abrir` vão as dobras prontas que se abrem enquanto as outras fecham, como no passo 10 da cruz.
+
 Para afundar o centro de uma base inteira, abra a base com `desdobrar: { linhas: [...] }` e feche de novo com os vincos do anel, trocando vale por montanha do anel para dentro. O lado de fora fecha exato, e o papel do meio embarriga para entrar, então é aproximado.
 
 Num `trecho`, uma porcentagem conta do comprimento da dobra, da esquerda para a direita (ou de cima para baixo): `trecho: [42%, 58%]` marca só o meio.
@@ -68,6 +70,24 @@ Num `trecho`, uma porcentagem conta do comprimento da dobra, da esquerda para a 
 `inflar` sopra a bolsa de ar do modelo (`soprar.ts`). O motor acha a bolsa pelas dobras: em `parados` vão as abas que ficam presas, e `quanto` diz até onde encher. Depois do sopro o papel é curvo, e só dá para `marcar` (afundar os vales e levantar as montanhas), `virar` e `girar`.
 
 Quando a boca fica aberta e o modelo abre em duas metades, como o pintinho, use `inflar: { sopro: f1.ponta, abrindo: [costas, pes] }`. `sopro` é um canto da abertura, e `abrindo` são as abas que separam as metades. O motor segue os vãos entre as camadas para achar por onde o ar passa e quais camadas formam cada parede (`paredes.ts`), por isso não usa `parados`. As beiradas dessas abas são puxadas para os lados, como a mão faz no papel: é uma aproximação.
+
+`vincar` e `dobrar` aceitam `por`: `{ levar: A, ate: linha, por: B }` leva o ponto A até a linha, com a dobra passando por B.
+
+`encaixar` sem `bolso` guarda a ponta no vão de onde ela está saindo, como depois de uma reversa. Com `bolso`, ela entra na aba com esse nome.
+
+Quando o modelo usa folhas iguais, a dobra é escrita uma vez só:
+
+```yaml
+pecas:
+  unidade:
+    papel: { proporcao: "2:1", em_cima: lado, frente: "#ffffff", verso: "#de8886" }
+    passos: [ ... ]
+montagem:
+  usar: { a: unidade, b: unidade }
+  passos: [ ... ]
+```
+
+A segunda peça aparece pronta ao lado da primeira, no começo do primeiro passo da montagem. Por enquanto só valem cópias de uma mesma peça. `juntar: { peca: b, em: a, camadas: 4 }` trava duas peças cruzadas: as 4 camadas da frente de cada uma levantam, a barra da outra desce por baixo delas, e elas baixam por cima.
 
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
 
