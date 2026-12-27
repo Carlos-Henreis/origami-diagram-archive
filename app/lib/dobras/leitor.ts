@@ -284,7 +284,7 @@ class Leitor {
     if (operacao === "encaixar") {
       this.lerDobra(operacao, campos, aqui);
       this.exigir(campos, "camadas", aqui);
-      this.exigir(campos, "bolso", aqui, (v, c) => this.referencia(v, c));
+      if (campos.bolso !== undefined) this.referencia(campos.bolso, [...aqui, "bolso"]);
     }
     if (operacao === "cortar") {
       this.exigir(campos, "linha", aqui, (v, c) => this.linha(v, c));
@@ -328,14 +328,24 @@ class Leitor {
       this.exigir(campos, "tamanho", aqui);
     }
     if (operacao === "colapsar") {
-      for (const campo of ["vales", "montanhas"]) {
+      for (const campo of ["vales", "montanhas", "abrir"]) {
+        if (campo === "abrir" && campos.abrir === undefined) continue;
         this.exigir(campos, campo, aqui, (v, c) => this.lista(v, c, (item, onde) => {
           if (!ehMapa(item)) return this.referencia(item, onde, "linha");
+          const { trecho, camada, ...linha } = item;
+          if (trecho !== undefined) this.par(trecho, [...onde, "trecho"]);
+          if (camada !== undefined && !(Number.isInteger(camada) && Number(camada) > 0)) {
+            this.erro([...onde, "camada"], '"camada" conta da frente: use 1, 2, 3...');
+          }
+          if ("levar" in linha) {
+            this.campos(linha, ["levar", "ate"], onde);
+            for (const k of ["levar", "ate"]) this.exigir(linha, k, onde, (l, cl) => this.referencia(l, cl));
+            return;
+          }
           // Uma linha descrita, como em "dobrar", atravessa o modelo de ponta a ponta.
-          if (item.por !== undefined || item.em !== undefined || item.paralela !== undefined) return this.linha(item, onde);
-          this.campos(item, ["linha", "trecho"], onde);
-          this.exigir(item, "linha", onde, (l, cl) => this.referencia(l, cl, "linha"));
-          this.exigir(item, "trecho", onde, (t, ct) => this.par(t, ct));
+          if (["por", "em", "paralela"].some((k) => k in linha)) return this.linha(linha, onde);
+          this.campos(linha, ["linha"], onde);
+          this.exigir(linha, "linha", onde, (l, cl) => this.referencia(l, cl, "linha"));
         }));
       }
     }
@@ -433,10 +443,14 @@ class Leitor {
       let ate: Tipo | null = null;
       this.exigir(campos, "levar", caminho, (v, c) => (levar = this.referencia(v, c)));
       this.exigir(campos, "ate", caminho, (v, c) => (ate = this.referencia(v, c)));
-      if (levar && ate && levar !== ate && levar !== "parte" && ate !== "parte") {
+      if (campos.por !== undefined) {
+        this.referencia(campos.por, [...caminho, "por"], "ponto");
+        if (levar === "linha" || ate === "ponto") this.erro(caminho, 'com "por", leve um ponto até uma linha');
+      } else if (levar && ate && levar !== ate && levar !== "parte" && ate !== "parte") {
         this.erro(caminho, `"levar" é ${levar} e "ate" é ${ate}. Leve ponto até ponto, ou linha até linha`);
       }
     }
+    if (campos.por !== undefined && campos.levar === undefined) this.erro([...caminho, "por"], '"por" só funciona junto com "levar" e "ate"');
     if (campos.linha !== undefined) {
       this.linha(campos.linha, [...caminho, "linha"]);
       if (operacao !== "vincar" && campos.mover === undefined && campos.aba === undefined) {

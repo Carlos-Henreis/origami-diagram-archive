@@ -25,8 +25,9 @@ import type { Movimento } from "./roteiro";
 // três perguntas são respondidas em ordem: onde cada bloco termina, em que
 // camada fica, e por onde passa no caminho.
 
-// "camada" limita o vinco a uma camada só, contando da frente.
-export type Vinco = { trecho: Segmento; tipo: "vale" | "montanha"; camada?: number };
+// "camada" limita o vinco a uma camada só, contando da frente. "abre" é uma
+// dobra pronta, em cima dessa linha, que se abre enquanto os outros fecham.
+export type Vinco = { trecho: Segmento; tipo: "vale" | "montanha"; camada?: number; abre?: boolean };
 
 // "lado" diz de que lado do vinco está "b": 1 à esquerda, -1 à direita.
 // "abre" é uma dobra que já existia e fica reta.
@@ -78,17 +79,18 @@ function profundidades(faces: Face[]): Map<Face, number> {
 }
 
 function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, escolhas: Escolhas, beiradas: Map<string, boolean>) {
-  const retas = vincos.map(({ trecho, camada }) => {
+  const retas = vincos.map(({ trecho, camada, abre }) => {
     const reta = retaPor(...trecho);
-    return { reta, fim: aoLongo(reta, trecho[1]), camada };
+    return { reta, fim: aoLongo(reta, trecho[1]), camada, abre };
   });
-  const porCamada = camadas !== undefined || vincos.some((v) => v.camada !== undefined);
+  const porCamada = camadas !== undefined || vincos.some((v) => v.camada !== undefined || v.abre);
   const funda = porCamada ? profundidades(faces) : new Map<Face, number>();
   const entra = (f: Face) => camadas === undefined || funda.get(f)! <= camadas;
 
   // Corta as faces nas retas dos vincos que passam por elas.
   let pecas = faces;
-  retas.forEach(({ reta, fim, camada }) => {
+  retas.forEach(({ reta, fim, camada, abre }) => {
+    if (abre) return;
     pecas = pecas.flatMap((f) => {
       if (!entra(f) || (camada !== undefined && funda.get(f) !== camada)) return [f];
       const [esq, dir] = dividir(f, reta);
@@ -106,8 +108,9 @@ function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, esc
     // Retas uma com a outra, ficam uma de cada lado do vinco. Dobradas, do mesmo.
     const retos = mesmaMatriz(a.m, b.m);
     if (!retos && !porCamada) return -1;
-    return retas.findIndex(({ reta, fim, camada }) => {
-      if (camada !== undefined && funda.get(a) !== camada && funda.get(b) !== camada) return false;
+    return retas.findIndex(({ reta, fim, camada, abre }) => {
+      if (abre && (retos || Math.min(funda.get(a)!, funda.get(b)!) !== (camada ?? 1))) return false;
+      if (!abre && camada !== undefined && funda.get(a) !== camada && funda.get(b) !== camada) return false;
       const [ta, tb] = [trechoNaReta(a, reta), trechoNaReta(b, reta)];
       if (!ta || !tb) return false;
       return centro(a, reta) * centro(b, reta) < 0 === retos && Math.min(ta[1], tb[1], fim) - Math.max(ta[0], tb[0], 0) > EPS * 100;
@@ -120,7 +123,8 @@ function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, esc
       const contato = { a: i, b: i + 1 + k };
       const vinco = entra(a) || entra(b) ? vincoEntre(a, b) : -1;
       const retos = mesmaMatriz(a.m, b.m);
-      if (vinco >= 0 && (!retos || entra(a) !== entra(b))) {
+      if (vinco >= 0 && retas[vinco].abre) contatos.push({ ...contato, vinco, jeito: "abre" });
+      else if (vinco >= 0 && (!retos || entra(a) !== entra(b))) {
         const onde = `${i} ${i + 1 + k}`;
         if (camadas !== undefined && entra(a) !== entra(b)) beiradas.set(onde, !retos);
         const jeito = escolhas.get(onde);
@@ -197,7 +201,14 @@ function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, esc
     )
   );
   const { chaves, exato } = centroAfundado(blocos, juntas, parado, retas) ?? caminho(blocos.length, juntas, arvore, retas, junto);
-  const movimentos: Movimento[] = chaves.map((m) => ({ tipo: "chaves", chaves: m }));
+  let mudadas = novas.flat();
+  let caminhos = chaves;
+  const gemeos = vincos.some((v) => v.abre) && dividirGiro(blocos, tamanhos, parado, chaves);
+  if (gemeos) {
+    caminhos = gemeos.chaves;
+    mudadas = novas.flatMap((b, i) => b.map((f) => ({ ...f, m: compor(gemeos.fim, f.m), camada: f.camada * lado(gemeos.fim), movimento: i })));
+  }
+  const movimentos: Movimento[] = caminhos.map((m) => ({ tipo: "chaves", chaves: m }));
 
   const naFolha: Segmento[] = [];
   for (const f of pecas) {
@@ -209,7 +220,47 @@ function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, esc
       naFolha.push([aplicar(volta, soma(reta.p, reta.d, s0)), aplicar(volta, soma(reta.p, reta.d, s1))]);
     }
   }
-  return { faces: numerar(novas.flat()), movimentos, naFolha, exato };
+  return { faces: numerar(mudadas), movimentos, naFolha, exato };
+}
+
+// Com dois blocos maiores iguais, não faz sentido um ficar parado e o outro dar
+// a volta: cada um faz metade do giro, e o meio dos dois não sai do lugar.
+function dividirGiro(blocos: Face[][], tamanhos: number[], parado: number, chaves: M3[][]): { chaves: M3[][]; fim: Matriz } | null {
+  const iguais = tamanhos.flatMap((t, i) => (Math.abs(t - tamanhos[parado]) < 1e-6 ? [i] : []));
+  if (iguais.length !== 2) return null;
+  const par = iguais.find((i) => i !== parado)!;
+  const meioDe = (b: number) => {
+    const p = blocos[b].flatMap(lugar);
+    return [0, 1].map((k) => p.reduce((s, q) => s + q[k], 0) / p.length) as [number, number];
+  };
+  const [a, b] = [meioDe(parado), meioDe(par)];
+  const reta = retaPor(a, b);
+  const [nx, ny] = reta.d;
+  const eixo: Reta = { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: [-ny, nx] };
+  let antes = 0;
+  const giros: number[] = [];
+  for (const m of chaves[par]) {
+    // O par gira só em volta do eixo?
+    const d = [0, 1, 2].map((i) => m[i * 4] * eixo.d[0] + m[i * 4 + 1] * eixo.d[1]);
+    if (Math.abs(d[0] - eixo.d[0]) + Math.abs(d[1] - eixo.d[1]) + Math.abs(d[2]) > 1e-3) return null;
+    const v = [0, 1, 2].map((i) => m[i * 4] * nx + m[i * 4 + 1] * ny);
+    const giroAqui = Math.atan2(v[2], v[0] * nx + v[1] * ny);
+    antes = giroAqui + 2 * Math.PI * Math.round((antes - giroAqui) / (2 * Math.PI));
+    giros.push(antes);
+  }
+  const meiaVolta = antes / 2 / Math.PI;
+  if (Math.abs(meiaVolta - Math.round(meiaVolta)) > 1e-3) return null;
+  const quadros = giros.map((g, k) => {
+    const m = giro(eixo, g / 2);
+    const [p, q] = [levar3(m, [...a, 0]), levar3(m, levar3(chaves[par][k], [...b, 0]))];
+    const falta = [eixo.p[0], eixo.p[1], 0].map((v, i) => v - (p[i] + q[i]) / 2);
+    return m.map((v, i) => (i % 4 === 3 ? v + falta[(i - 3) / 4] : v));
+  });
+  const ultimo = quadros.at(-1)!;
+  return {
+    chaves: chaves.map((l) => l.map((m, k) => compor3(quadros[k], m).map((v) => Math.round(v * 1e6) / 1e6))),
+    fim: [ultimo[0], ultimo[4], ultimo[1], ultimo[5], ultimo[3], ultimo[7]].map((v) => Math.round(v * 1e9) / 1e9) as unknown as Matriz,
+  };
 }
 
 // Caminho do bloco parado até cada um dos outros.

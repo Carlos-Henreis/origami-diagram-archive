@@ -3,8 +3,8 @@
 // Campos de cada operação. As que estão com "null" ainda não têm os campos
 // definidos na especificação: o leitor as reconhece, mas não confere o conteúdo.
 export const CAMPOS: Record<string, string[] | null> = {
-  vincar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "quanto", "trecho", "espelhar", "peca", "nome"],
-  dobrar: ["levar", "ate", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "aba", "destino", "trecho", "espelhar", "peca", "nome"],
+  vincar: ["levar", "ate", "por", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "quanto", "trecho", "espelhar", "peca", "nome"],
+  dobrar: ["levar", "ate", "por", "linha", "canto", "tamanho", "mover", "tipo", "camadas", "aba", "destino", "trecho", "espelhar", "peca", "nome"],
   prega: ["encostar_em", "tamanho", "por_cima", "camadas", "nome"],
   virar: ["peca", "eixo"],
   girar: ["angulo", "peca"],
@@ -13,8 +13,8 @@ export const CAMPOS: Record<string, string[] | null> = {
   desenhar: [],
   puxar: ["aba", "abrindo"],
   achatar: ["aba", "canto", "tamanho", "camadas", "nome"],
-  colapsar: ["vales", "montanhas", "camadas", "nome"],
-  juntar: ["peca", "em", "centro_com"],
+  colapsar: ["vales", "montanhas", "abrir", "camadas", "nome"],
+  juntar: ["peca", "em", "centro_com", "camadas"],
   transformar: null,
   reversa: ["linha", "canto", "tamanho", "mover", "lado", "camadas", "peca", "nome"],
   cortar: ["linha", "pecas"],

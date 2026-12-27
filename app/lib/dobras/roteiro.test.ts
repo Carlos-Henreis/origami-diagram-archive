@@ -854,3 +854,54 @@ test("colapsar camadas e desdobrar linhas avisam quando não dá", () => {
   assert.match(erro(arquivo(QUADRADO, ...base, "desdobrar: { linhas: [c] }")), /c/);
   assert.match(erro(arquivo(QUADRADO, ...base, "colapsar: { vales: [a], montanhas: [b], camadas: 2 de tras }")), /de tras/);
 });
+
+test("cruz: as duas pontas dobram juntas para o centro, sem esticar nem rasgar", () => {
+  const { quadros } = modelo("cross-pattee-origami");
+  const q = quadros.find((x) => x.passo === 10)!;
+  for (let i = 0; i <= 20; i++) {
+    assert.ok(estica(q, i / 20) < 5e-3 && rasgo(q, i / 20) < 1e-4, `${i}`);
+    const x = q.faces.flatMap((f) => f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), i / 20)[0]));
+    assert.ok(Math.abs(Math.max(...x) + Math.min(...x)) < 5e-3, `momento ${i}: balançou para um lado`);
+  }
+});
+
+test("cruz: a segunda peça é cópia da primeira, e as pontas de uma cobrem a barra da outra", () => {
+  const { quadros } = modelo("cross-pattee-origami");
+  const [copia, , trava] = quadros.slice(-3);
+  assert.deepEqual([copia.acao, trava.acao], ["copiar", "juntar"]);
+  assert.equal(copia.faces.length % 2, 0);
+  for (let i = 0; i <= 24; i++) assert.ok(estica(trava, i / 24) < 5e-3);
+  quase(caixa(fim(trava)), [-0.5, 0.5, -0.5, 0.5]);
+  // Em cada braço, bem perto do centro, quem está na frente é a ponta daquele braço.
+  const metade = copia.faces.length / 2;
+  const lugares = fim(trava);
+  const naFrente = (p: P) => trava.faces.map((f, i) => ({ i, c: f.camadas[1] })).filter(({ i }) => contem(lugares[i], p)).sort((a, b) => b.c - a.c).map(({ i }) => i);
+  const donos = ([[0.012, 0.05], [0.05, 0.012], [0.012, -0.05], [-0.05, 0.012]] as P[]).map((p) => naFrente(p));
+  assert.ok(metade > 0 && donos.every((d) => d.length > 8));
+  const largura = (i: number) => caixa([lugares[i]]);
+  donos.forEach((d, k) => {
+    const [x0, x1, y0, y1] = largura(d[0]);
+    // As pontas de pé ficam em cima e embaixo; as deitadas, dos lados.
+    assert.ok(k % 2 ? Math.max(Math.abs(x0), Math.abs(x1)) >= Math.max(Math.abs(y0), Math.abs(y1)) : Math.max(Math.abs(y0), Math.abs(y1)) >= Math.max(Math.abs(x0), Math.abs(x1)));
+  });
+});
+
+test("vincar com por, encaixar sem bolso e montagem avisam quando não dá", () => {
+  assert.match(erro(arquivo(QUADRADO, "vincar: { por: centro, linha: { por: centro, angulo: 0 } }")), /"por" só funciona junto/);
+  assert.match(erro(arquivo(QUADRADO, "vincar: { levar: centro, ate: borda.sup_dir, por: centro }")), /mesmo lugar/);
+  assert.match(erro(arquivo(QUADRADO, "encaixar: { linha: { por: centro, angulo: 0 }, mover: canto.topo, camadas: todas }")), /não sai de um bolso/);
+  const texto = readFileSync("src/content/animations/cross-pattee-origami/animation.yaml", "utf8");
+  assert.match(erro(texto.replace("girar: { peca: b, angulo: 90 }", "girar: { peca: b, angulo: 180 }")), /Gire uma delas/);
+  assert.match(erro(texto.replace("camadas: 4 }\n", "camadas: 40 }\n").replace("em: a, camadas: 4", "em: a, camadas: 40")), /pontas soltas/);
+});
+
+test("vincar com por leva o ponto até a linha", () => {
+  // Um terço de volta: o meio do lado gira em volta do canto e cai na linha do meio.
+  const { quadros } = montar(arquivo(
+    'papel: { proporcao: "1:1", em_cima: lado, frente: "#1f7a55", verso: "#ffffff" }',
+    "vincar: { levar: borda.esquerda, ate: borda.direita, nome: meio }",
+    "dobrar: { levar: canto.inf_dir, ate: meio, por: canto.inf_esq }",
+  ));
+  const pontos = fim(quadros.at(-1)!).flat();
+  assert.ok(pontos.some((p) => Math.abs(p[0]) < 1e-4 && Math.abs(p[1] - (Math.sqrt(3) / 2 - 0.5)) < 1e-4));
+});

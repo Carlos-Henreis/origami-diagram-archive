@@ -40,7 +40,7 @@ import {
   type Segmento,
 } from "./plano";
 import { abrirPassagem } from "./passagem";
-import { cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, virarPeca } from "./pecas";
+import { copiar, cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, travar, virarPeca } from "./pecas";
 import { reversa } from "./reversa";
 import { ANIMADAS } from "./operacoes";
 import { afiar, ate, encherDeAr, lembrar, marcarVincos, paraTela, soprar, type Abrindo, type Bolsa, type Malha } from "./soprar";
@@ -72,7 +72,7 @@ export type Movimento =
 export type Quadro = {
   passo: number;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "copiar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -418,7 +418,29 @@ class Montador {
     const mover = campos.mover === undefined ? null : this.lugares.ponto(campos.mover, this.aqui);
     if (campos.canto !== undefined) return this.cantoNoOlho(this.lugares.ponto(campos.canto, this.aqui), campos.tamanho, campos.camadas);
     if (campos.linha !== undefined) return this.orientar(this.linhaDescrita(campos.linha), mover);
+    if (campos.por !== undefined) return this.levarPassandoPor(campos, mover);
     return this.levar(this.lugares.achar(campos.levar, this.aqui), this.lugares.achar(campos.ate, this.aqui), mover);
+  }
+
+  // A dobra passa por um ponto e leva outro até uma linha. O ponto anda num
+  // círculo em volta do primeiro, e pode encontrar a linha em dois lugares.
+  private levarPassandoPor(campos: Mapa, mover: P | null): Dobra {
+    const eixo = this.lugares.ponto(campos.por, this.aqui);
+    const de = this.lugares.ponto(campos.levar, this.aqui);
+    const linha = this.lugares.linha(campos.ate, this.aqui);
+    const alvo = retaPor(...linha);
+    const raio = tamanho(menos(de, eixo));
+    const h = distancia(alvo, eixo);
+    if (raio < EPS * 10) throw new ErroDobra('"levar" e "por" estão no mesmo lugar');
+    const meia = Math.sqrt(Math.max(0, raio * raio - h * h));
+    const pe = aoLongo(alvo, eixo);
+    const fim = aoLongo(alvo, linha[1]);
+    const chegadas = [pe - meia, pe + meia].filter((t) => Math.abs(h) <= raio + EPS && t > -EPS * 100 && t < fim + EPS * 100).map((t) => soma(alvo.p, alvo.d, t));
+    const longe = chegadas.filter((p) => !perto(p, de));
+    if (!longe.length) throw new ErroDobra('girando em volta de "por", o ponto de "levar" não chega na linha de "ate"');
+    // Entre os dois, o que pede a dobra menor.
+    const ate = longe.reduce((a, b) => (tamanho(menos(b, de)) < tamanho(menos(a, de)) ? b : a));
+    return this.orientar({ p: eixo, d: normal(unitario(menos(ate, de))) }, mover ?? de);
   }
 
   // Deixa só o trecho do vinco entre as duas referências.
@@ -762,23 +784,16 @@ class Montador {
   }
 
   private colapsar(campos: Mapa) {
-    const vincos = (["vales", "montanhas"] as const).flatMap((campo) =>
-      (campos[campo] as unknown[]).flatMap((v): Vinco[] => {
-        const tipo = campo === "vales" ? "vale" : "montanha";
-        if (typeof v === "object" && v !== null && !("linha" in v)) {
-          const { p, d } = this.linhaDescrita(v);
-          return [{ trecho: [soma(p, d, -9), soma(p, d, 9)], tipo }];
-        }
-        const { linha, trecho } = (typeof v === "object" ? v : { linha: v }) as { linha: string; trecho?: unknown[] };
+    const vincos = (["vales", "montanhas", "abrir"] as const).flatMap((campo) =>
+      ((campos[campo] ?? []) as unknown[]).flatMap((v): Vinco[] => {
+        const { linha, trecho, camada, ...resto } = (typeof v === "object" && v !== null ? v : { linha: v }) as { linha?: string; trecho?: unknown[]; camada?: number };
+        const extra = { tipo: campo === "montanhas" ? "montanha" : "vale", camada, abre: campo === "abrir" || undefined } as const;
         // Um vinco com várias retas fecha em todas elas.
-        if (!trecho && /^\w+$/.test(linha)) return this.lugares.linhas(linha, this.faces).map((s) => ({ trecho: s, tipo }));
-        let s = this.lugares.linha(linha, this.faces);
-        if (trecho) {
-          const reta = retaPor(...s);
-          const [a, b] = this.limites(reta, trecho).map((t) => soma(reta.p, reta.d, t));
-          s = [a, b];
-        }
-        return [{ trecho: s, tipo }];
+        if (linha && !trecho && /^\w+$/.test(linha)) return this.lugares.linhas(linha, this.faces).map((s) => ({ trecho: s, ...extra }));
+        if (linha && !trecho) return [{ trecho: this.lugares.linha(linha, this.faces), ...extra }];
+        const reta = linha ? retaPor(...this.lugares.linha(linha, this.faces)) : "levar" in resto ? this.onde(resto).reta : this.linhaDescrita(resto);
+        const [a, b] = trecho ? this.limites(reta, trecho) : [-9, 9];
+        return [{ trecho: [soma(reta.p, reta.d, a), soma(reta.p, reta.d, b)], ...extra }];
       })
     );
     const camadas = campos.camadas === undefined || campos.camadas === "todas" ? undefined : Number(campos.camadas);
@@ -889,6 +904,16 @@ class Montador {
     this.parar(r.faces);
   }
 
+  // Começa a montagem: a peça pronta, e as cópias dela ao lado.
+  copiar(passo: number, texto: string | undefined, nomes: string[]) {
+    [this.passo, this.texto] = [passo, texto];
+    this.peca = undefined;
+    const r = copiar(this.faces, nomes);
+    this.quadro("copiar", r.faces, { movimentos: r.movimentos });
+    this.voltas = [];
+    this.parar(r.faces);
+  }
+
   private juntar(campos: Mapa) {
     const [peca, em] = [String(campos.peca), String(campos.em)];
     if (peca === em) throw new ErroDobra('"peca" e "em" precisam ser peças diferentes');
@@ -896,6 +921,12 @@ class Montador {
       campos.centro_com === undefined
         ? undefined
         : this.lugares.ponto(campos.centro_com, this.faces.filter((f) => f.peca === em));
+    if (campos.camadas !== undefined) {
+      const t = travar(this.faces, peca, em, Number(campos.camadas));
+      this.quadro("juntar", t.faces, { movimentos: t.movimentos, aproximado: true, ritmo: 2.4 });
+      this.juntas = true;
+      return this.parar(t.inteiras);
+    }
     const r = juntarPecas(this.faces, peca, em, alvo);
     this.quadro("juntar", r.faces, { movimentos: r.movimentos });
     this.juntas = true;
@@ -912,7 +943,7 @@ class Montador {
     const antes = this.faces;
     const nome = campos.nome && !this.repetindo ? String(campos.nome) : undefined;
     const plano = planejar(this.faces, reta, sentido, "vale", escolha);
-    const r = encaixar(plano, String(campos.bolso), nome);
+    const r = encaixar(plano, campos.bolso === undefined ? undefined : String(campos.bolso), nome);
     const emendas = r.tiras.flatMap((a, i) =>
       r.tiras.flatMap((b, j): [number, number, P, P][] => {
         if (i === j || a.movimento === undefined || b.movimento === undefined || !mesmaMatriz(a.m, b.m)) return [];
@@ -1000,15 +1031,18 @@ class Montador {
 export function montarRoteiro(texto: string): { roteiro: Roteiro | null; parcial?: Roteiro; problemas: Problema[] } {
   const { animacao, problemas } = lerAnimacao(texto);
   if (!animacao) return { roteiro: null, problemas };
-  const peca = animacao.pecas.unica;
-  if (!peca) {
-    problemas.push({ nivel: "aviso", mensagem: "modelos com mais de uma peça ainda não são animados" });
+  const { montagem } = animacao;
+  const usadas = [...new Set(Object.values(montagem?.usar ?? { unica: "unica" }))];
+  const peca = animacao.pecas[usadas[0]];
+  if (usadas.length > 1) {
+    problemas.push({ nivel: "aviso", mensagem: "por enquanto, a montagem só anima cópias de uma mesma peça" });
     return { roteiro: null, problemas };
   }
 
   const montador = new Montador(peca.papel);
   const roteiro: Roteiro = { papel: peca.papel, fundo: animacao.fundo, quadros: montador.quadros };
-  for (const { n, texto: legenda, fazer } of peca.passos) {
+  for (const [i, { n, texto: legenda, fazer }] of [...peca.passos, ...(montagem?.passos ?? [])].entries()) {
+    if (montagem && i === peca.passos.length) montador.copiar(n, legenda, Object.keys(montagem.usar));
     const parada = fazer.find((a) => !ANIMADAS.has(a.operacao));
     if (parada) {
       roteiro.paraEm = n;

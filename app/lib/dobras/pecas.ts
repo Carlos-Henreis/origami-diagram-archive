@@ -101,6 +101,109 @@ export function juntar(faces: Face[], peca: string, em: string, alvo?: P): Mudan
   };
 }
 
+// Cruza duas peças que se travam: a barra de uma passa por baixo das pontas
+// soltas da outra. "camadas" diz quantas, contando da frente, são das pontas.
+// Elas levantam, a peça desce no vão, e elas baixam por cima.
+export function travar(faces: Face[], peca: string, em: string, camadas: number): Mudanca & { inteiras: Face[] } {
+  const quais = [em, peca];
+  const partes = quais.map((x) => {
+    const minhas = faces.filter((f) => f.peca === x);
+    const meio = centroDe(minhas);
+    const e = 0.01;
+    const quadradinho: P[] = [[-e, -e], [e, -e], [e, e], [-e, e]].map((v) => soma(meio, v as P));
+    const noMeio = minhas.filter((f) => sobrepoe(lugar(f), quadradinho));
+    const alturas = [...new Set(noMeio.map((f) => f.camada))].sort((a, b) => b - a);
+    if (alturas.length <= camadas) throw new ErroDobra(`no meio da peça "${x}" só há ${alturas.length} camadas. Em "camadas" vão só as das pontas soltas`);
+    const limite = alturas[camadas - 1];
+    const barra = caixa(noMeio.filter((f) => f.camada === alturas[camadas])).map((q) => [q[0] - meio[0], q[1] - meio[1]] as P);
+    const [larga, alta] = [0, 1].map((k) => Math.max(-barra[0][k], barra[1][k]));
+    return { minhas, meio, limite, deitada: larga > alta, largura: Math.min(larga, alta) };
+  });
+  const [a, b] = partes;
+  if (a.deitada === b.deitada) throw new ErroDobra('as duas peças estão no mesmo sentido. Gire uma delas 90° antes de "juntar"');
+
+  // As pontas de uma levantam rente à barra da outra.
+  const suave = (t: number, de: number, ate: number) => {
+    const x = Math.min(1, Math.max(0, (t - de) / (ate - de)));
+    return x * x * (3 - 2 * x);
+  };
+  const movimentos: Movimento[] = [];
+  const soltas: Face[] = [];
+  const inteiras: Face[] = [];
+  const total = Math.max(...faces.map((f) => f.camada)) + 1;
+  partes.forEach((parte, i) => {
+    const { minhas, meio, limite, deitada } = parte;
+    const vao = partes[1 - i].largura;
+    const d: P = deitada ? [0, 1] : [1, 0];
+    const n: P = deitada ? [1, 0] : [0, 1];
+    // A peça de baixo só vai para o centro. A outra vem por cima e desce.
+    const caminho = (t: number) => {
+      const anda = i === 0 ? suave(t, 0, 0.5) : suave(t, 0.12, 0.5);
+      const alto = i === 0 ? 0 : 0.35 * (suave(t, 0, 0.25) - suave(t, 0.5, 0.7));
+      return [-meio[0] * anda, -meio[1] * anda, alto];
+    };
+    const primeiro = movimentos.length;
+    const momentos = Array.from({ length: 49 }, (_, k) => k / 48);
+    movimentos.push({ tipo: "chaves", chaves: momentos.map((t) => {
+      const [x, y, z] = caminho(t);
+      return [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
+    }) });
+    for (const s of [1, -1]) {
+      const base = soma(meio, n, s * vao);
+      movimentos.push({ tipo: "chaves", chaves: momentos.map((t) => {
+        const giro = (Math.PI / 2) * (suave(t, 0, 0.25) - suave(t, 0.72, 1));
+        const [c, sen] = [Math.cos(giro), Math.sin(giro)];
+        const m = levar(base, d, soma([0, 0], n, -s), [d[0], d[1], 0], [-s * n[0] * c, -s * n[1] * c, sen]);
+        const v = caminho(t);
+        [3, 7, 11].forEach((k, j) => (m[k] += v[j]));
+        return m;
+      }) });
+    }
+    const m = translacao([-meio[0], -meio[1]]);
+    for (const f of minhas) {
+      const ponta = f.camada >= limite;
+      const camada = f.camada + (ponta ? 2 * total : 0) + i * total;
+      const nova = (g: Face, movimento: number): Face => ({ ...g, m: compor(m, g.m), camada, inicio: { m: g.m, camada }, movimento });
+      inteiras.push(nova(f, primeiro));
+      if (!ponta) {
+        soltas.push(nova(f, primeiro));
+        continue;
+      }
+      // Corta a face nas duas linhas em que as pontas levantam.
+      const [perto, longe] = dividir(f, { p: soma(meio, n, vao), d });
+      const [cima, resto] = distancia({ p: soma(meio, n, vao), d }, soma(meio, n, 9)) > 0 ? [perto, longe] : [longe, perto];
+      const corte = { p: soma(meio, n, -vao), d };
+      const doisLados = resto ? dividir(resto, corte) : [null, null];
+      const [centro, baixo] = distancia(corte, meio) > 0 ? doisLados : [doisLados[1], doisLados[0]];
+      for (const g of [cima, baixo]) if (g) soltas.push(nova(g, primeiro));
+      if (!centro) continue;
+      // De qual ponta é cada pedaço: as duas se encontram no meio.
+      const eixo = { p: meio, d };
+      const lados = dividir(centro, eixo);
+      const positivo = distancia(eixo, soma(meio, n)) > 0 ? 0 : 1;
+      lados.forEach((g, k) => g && soltas.push(nova(g, primeiro + (k === positivo ? 1 : 2))));
+    }
+  });
+  return { faces: numerar(soltas), inteiras: numerar(inteiras), movimentos };
+}
+
+// Peças iguais são dobradas uma vez só. As cópias saem de trás da primeira, e
+// todas ficam lado a lado.
+export function copiar(faces: Face[], nomes: string[]): Mudanca {
+  const [min, max] = caixa(faces);
+  const passo = Math.max(max[0] - min[0], max[1] - min[1]) * 1.15;
+  const meio = centroDe(faces);
+  const total = Math.max(...faces.map((f) => f.camada)) + 1;
+  const vai = nomes.map((_, i) => passeio([0, 0], 0, [(i - (nomes.length - 1) / 2) * passo - meio[0], -meio[1]]));
+  return {
+    faces: numerar(nomes.flatMap((peca, i) => faces.map((f): Face => {
+      const camada = f.camada + (nomes.length - 1 - i) * total;
+      return { ...f, peca, m: compor(vai[i].m, f.m), camada, inicio: { m: f.m, camada }, movimento: i };
+    }))),
+    movimentos: vai.map((v) => v.movimento),
+  };
+}
+
 // ---------- encaixar ----------
 
 const MOMENTOS = 48;
@@ -108,19 +211,23 @@ const TIRAS = 5;
 
 // Dobra a ponta e a enfia num bolso. A ponta vai em tiras finas, que curvam
 // como papel de verdade: cada uma é rígida, então nada estica.
-export function encaixar({ movem, ficam, reta, sentido }: Plano, bolso: string, nome?: string): Mudanca & { faces: Face[]; tiras: Face[]; aproximado?: boolean } {
+export function encaixar({ movem, ficam, reta, sentido }: Plano, bolso: string | undefined, nome?: string): Mudanca & { faces: Face[]; tiras: Face[]; aproximado?: boolean } {
   const n = soma([0, 0], normal(reta.d), sentido);
   const longe = (p: P) => distancia(reta, p) * sentido;
   const r = espelho(reta);
   const pouso = movem.map((f) => ({ ...f, m: compor(r, f.m) }));
   const tocam = (f: Face, quem: Face[]) => quem.some((g) => sobrepoe(lugar(f), lugar(g)));
 
-  const chamadas = ficam.filter((f) => f.abas.includes(bolso) && tocam(f, pouso));
-  const outras = ficam.filter((f) => !f.abas.includes(bolso) && tocam(f, pouso));
+  // Sem "bolso", a ponta volta para o vão de onde ela sai: a tampa é o papel da
+  // frente dela que termina na própria dobra.
+  const saida = Math.max(...movem.map((f) => f.camada));
+  const chamada = (f: Face) => (bolso === undefined ? f.camada > saida && trechoNaReta(f, reta) !== null : f.abas.includes(bolso));
+  const chamadas = ficam.filter((f) => chamada(f) && tocam(f, pouso));
+  const outras = ficam.filter((f) => !chamada(f) && tocam(f, pouso));
   const donas = new Set(chamadas.map((f) => f.peca));
   // A parte da aba que ficou atrás da própria peça não faz bolso.
   let tampa = chamadas.filter((f) => outras.every((g) => !donas.has(g.peca) || !sobrepoe(lugar(f), lugar(g)) || g.camada < f.camada));
-  if (!tampa.length) throw new ErroDobra(`a ponta não chega ao bolso "${bolso}"`);
+  if (!tampa.length) throw new ErroDobra(bolso === undefined ? 'a ponta não sai de um bolso. Diga em qual ela entra, em "bolso"' : `a ponta não chega ao bolso "${bolso}"`);
 
   // A boca do bolso: a beirada dele mais perto do vinco.
   const alturas = tampa.flatMap(lugar).map((p) => -longe(p));
@@ -135,7 +242,7 @@ export function encaixar({ movem, ficam, reta, sentido }: Plano, bolso: string, 
     throw new ErroDobra(`por enquanto, a boca do bolso "${bolso}" precisa ser paralela à dobra da ponta`);
   }
 
-  if (naDobra) tampa = metadeDeCima(tampa, reta);
+  if (naDobra && bolso !== undefined) tampa = metadeDeCima(tampa, reta);
   if (!tampa.length) throw new ErroDobra(`a aba "${bolso}" não tem boca aberta na dobra. Ela precisa ter duas camadas soltas ali`);
 
   const cortes = [

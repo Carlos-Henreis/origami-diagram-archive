@@ -116,7 +116,7 @@ const REFERENCIAS = new Set([
 ]);
 
 // Listas de referências que também podem ser escritas uma por linha.
-const LISTAS = new Set(["vales", "montanhas", "abrindo", "em", "parados", "desdobrar"]);
+const LISTAS = new Set(["vales", "montanhas", "abrir", "abrindo", "em", "parados", "desdobrar"]);
 
 type Bloco = { abre: "{" | "["; chave: string | null; atual: string | null; usadas: Set<string>; inicio: number };
 type Lugar = { caminho: string[]; papel: "chave" | "valor"; campo: string | null; usadas: Set<string>; trecho: string };
