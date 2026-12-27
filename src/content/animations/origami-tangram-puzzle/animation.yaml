@@ -1,0 +1,140 @@
+# Tangram: sete peças de origami. "n" é o número do passo no PDF, que recomeça
+# em cada peça. "tamanho" é o lado menor do papel comparado com a folha inteira.
+cena: { fundo: "#26323b" }
+pecas:
+  a:
+    titulo: Piece A
+    papel: { proporcao: "1:1", em_cima: lado, frente: "#fdfbf5", verso: "#d9694f" }
+    passos:
+      - n: 1
+        fazer:
+          - vincar: { levar: borda.topo, ate: borda.base, nome: meio }
+      - n: 2
+        fazer:
+          - dobrar: { levar: canto.sup_esq, ate: centro, nome: c1 }
+          - dobrar: { levar: canto.inf_esq, ate: centro, nome: c2 }
+      - n: 3
+        fazer:
+          - dobrar: { linha: meio, mover: canto.sup_dir, camadas: todas, nome: metade }
+      - n: 4
+        fazer:
+          - dobrar: { linha: { por: centro, angulo: 90 }, mover: meio.esq, camadas: todas, nome: aba }
+      - n: 5
+        texto: Tuck it into the pocket.
+        fazer:
+          - encaixar: { linha: { por: meio.dir, angulo: 45 }, mover: canto.inf_dir, camadas: 2, bolso: aba }
+  c:
+    titulo: Piece C
+    papel: { proporcao: "2:1", tamanho: 50%, em_cima: lado, frente: "#fdfbf5", verso: "#4f8fd9" }
+    passos:
+      - n: 1
+        fazer:
+          - vincar: { levar: borda.topo, ate: borda.base, nome: deitado }
+      - n: 2
+        fazer:
+          - vincar: { levar: borda.esquerda, ate: borda.direita, nome: pe }
+      - n: 3
+        fazer:
+          - vincar: { levar: borda.esquerda, ate: pe, nome: v1 }
+          - vincar: { levar: borda.direita, ate: pe, nome: v2 }
+      - n: 4
+        fazer:
+          - dobrar: { linha: v1, mover: canto.sup_esq, nome: d1 }
+      - n: 5
+        fazer:
+          - dobrar: { levar: borda.topo, ate: deitado, camadas: todas, nome: t }
+          - dobrar: { levar: borda.base, ate: deitado, camadas: todas, nome: b }
+      - n: 6
+        fazer:
+          - dobrar: { linha: pe, mover: v1.cima, camadas: todas, nome: aba }
+      - n: 7
+        texto: Insert into pocket.
+        fazer:
+          - encaixar: { linha: v2, mover: borda.direita x deitado, camadas: todas, bolso: aba }
+  d:
+    titulo: Piece D
+    papel: { proporcao: "2:1", tamanho: 50%, em_cima: lado, frente: "#fdfbf5", verso: "#e0a93b" }
+    passos:
+      - n: 1
+        fazer:
+          - vincar: { levar: borda.esquerda, ate: borda.direita, nome: pe }
+      - n: 2
+        fazer:
+          - vincar: { levar: borda.esquerda, ate: pe, nome: v1 }
+          - vincar: { levar: borda.direita, ate: pe, nome: v2 }
+      - n: 3
+        fazer:
+          - dobrar: { linha: { por: v2.baixo, angulo: 45 }, mover: canto.inf_dir, nome: q1 }
+      - n: 4
+        fazer:
+          - dobrar: { linha: v2, mover: canto.sup_dir, camadas: todas, nome: d1 }
+      - n: 5
+        texto: Reverse fold.
+        fazer:
+          - reversa: { linha: { por: pe.cima, angulo: -45 }, mover: v2.cima, camadas: 2, nome: r1 }
+      - n: 6
+        fazer:
+          - dobrar: { linha: pe, mover: v2.baixo, camadas: todas, nome: d2 }
+      - n: 7
+        fazer:
+          - dobrar: { linha: { por: v1.baixo, angulo: -45 }, mover: canto.inf_esq, camadas: 1, nome: q2 }
+          - reversa: { linha: { por: v1.baixo, angulo: 45 }, mover: pe.baixo, camadas: 2, nome: r2 }
+      - n: 8
+        texto: The flap goes under the parallelogram.
+        fazer:
+          - encaixar: { linha: v1, mover: canto.sup_esq, camadas: todas, nome: aba }
+      - n: 9
+        texto: Insert into pocket.
+        fazer:
+          - encaixar: { linha: { por: pe.cima, angulo: 45 }, mover: v1.cima, camadas: todas, bolso: d2 }
+  e:
+    titulo: Piece E
+    papel: { proporcao: "2:1", tamanho: 50%, em_cima: lado, frente: "#fdfbf5", verso: "#5aa469" }
+    passos:
+      - n: 1
+        fazer:
+          - vincar: { levar: borda.topo, ate: borda.base, nome: deitado }
+      - n: 2
+        fazer:
+          - dobrar: { linha: { por: deitado.esq, angulo: 45 }, mover: canto.sup_esq, nome: q1 }
+          - dobrar: { linha: { por: deitado.esq, angulo: -45 }, mover: canto.inf_esq, nome: q2 }
+      - n: 3
+        fazer:
+          - dobrar: { linha: { por: q1.dir, angulo: 90 }, mover: deitado.esq, camadas: todas, nome: d1 }
+      - n: 4
+        fazer:
+          - colapsar: { vales: [{ por: deitado.esq, angulo: 45 }, { por: deitado.esq, angulo: -45 }], montanhas: [{ por: deitado.esq, angulo: 90 }], parado: canto.sup_dir }
+      - n: 5
+        fazer:
+          - dobrar: { linha: { por: q1.cima, angulo: -45 }, mover: canto.sup_dir, camadas: todas, nome: p1 }
+          - dobrar: { linha: { por: q2.baixo, angulo: 45 }, mover: canto.inf_dir, camadas: todas, nome: p2 }
+      - n: 6
+        texto: Insert into pocket.
+        fazer:
+          - encaixar: { linha: { por: q1.cima, angulo: 90 }, mover: deitado.dir, camadas: todas }
+montagem:
+  titulo: Assembly
+  # A peça B tem os mesmos passos da A, num quadrado com metade do lado.
+  usar:
+    a1: a
+    a2: a
+    b1: { peca: a, tamanho: 50% }
+    b2: { peca: a, tamanho: 50% }
+    c: c
+    d: d
+    e: e
+  passos:
+    - n: 1
+      texto: Make a second piece A. For the two pieces B, repeat the same steps with a square half as wide.
+      fazer:
+        - posicionar: { peca: a1, em: [50%, 25%], angulo: 225 }
+        - posicionar: { peca: a2, em: [75%, 50%], angulo: 315 }
+    - n: 2
+      fazer:
+        - posicionar: { peca: c, em: [25%, 50%], angulo: 315 }
+        - posicionar: { peca: b1, em: [12.5%, 25%], angulo: 135 }
+        - posicionar: { peca: b2, em: [50%, 62.5%], angulo: 45 }
+    - n: 3
+      fazer:
+        - posicionar: { peca: e, em: [25%, 75%], angulo: 315 }
+        - posicionar: { peca: d, em: [62.5%, 87.5%], angulo: 315, virar: sim }

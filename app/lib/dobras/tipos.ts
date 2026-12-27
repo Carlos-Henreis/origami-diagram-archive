@@ -17,6 +17,8 @@ export type Papel = {
   emCima: "lado" | "ponta";
   frente: string;
   verso: string;
+  // O lado menor do papel, comparado com o da folha inteira. Sem ele, vale 1.
+  tamanho?: number;
 };
 
 export type Acao = {
@@ -33,6 +35,8 @@ export type Passo = {
 };
 
 export type Peca = {
+  // Como a parte dela se chama na tela.
+  titulo?: string;
   papel: Papel;
   passos: Passo[];
 };
@@ -42,8 +46,11 @@ export type Animacao = {
   // Modelos de uma folha só têm uma peça, chamada "unica".
   pecas: Record<string, Peca>;
   montagem?: {
+    titulo?: string;
     // Nome da cópia -> nome da peça.
     usar: Record<string, string>;
+    // Cópias feitas de um papel de outro tamanho.
+    tamanhos: Record<string, number>;
     passos: Passo[];
   };
 };

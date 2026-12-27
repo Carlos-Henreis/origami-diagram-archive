@@ -20,6 +20,8 @@ function titulo({ acao, tipo }: Quadro) {
   if (acao === "cortar") return "Cut along the line";
   if (acao === "juntar") return "Place one piece on the other";
   if (acao === "copiar") return "Make another one";
+  if (acao === "reunir") return "All the pieces, ready to assemble";
+  if (acao === "posicionar") return "Put the piece in place";
   if (acao === "virarPeca") return "Turn one piece over";
   if (acao === "girarPeca") return "Rotate one piece";
   if (acao === "reversa") return "Inside reverse fold";
@@ -140,6 +142,10 @@ export default function Animacao({ roteiro, pedido, aoMudarPasso }: Props) {
   // Um roteiro novo pode ser mais curto que o anterior.
   const atual = quadros[Math.min(indice, quadros.length - 1)];
   const posicao = passos.indexOf(atual.passo);
+  // Num modelo de peças diferentes, cada parte conta os passos do 1.
+  const partes = new Map(quadros.map((q) => [q.passo, q.parte]));
+  const numero = (passo: number) => passo % 100;
+  const nome = (passo: number) => (partes.get(passo) ? `${partes.get(passo)}, step ${numero(passo)}` : `Step ${numero(passo)}`);
 
   useEffect(() => aoMudarPasso?.(atual.passo), [atual.passo, aoMudarPasso]);
 
@@ -185,7 +191,7 @@ export default function Animacao({ roteiro, pedido, aoMudarPasso }: Props) {
         <div
           ref={palco}
           role="img"
-          aria-label={`Step ${atual.passo}: ${titulo(atual)}`}
+          aria-label={`${nome(atual.passo)}: ${titulo(atual)}`}
           className="relative aspect-square max-h-[60svh] w-full cursor-grab @xl:aspect-auto @xl:h-[min(60svh,520px)] @xl:deitada:h-[max(17rem,calc(100svh-3rem))] @xl:deitada:max-h-none touch-pan-y active:cursor-grabbing"
           style={{ background: fundo ?? "var(--surface-muted)" }}
           onPointerDown={(e) => {
@@ -212,7 +218,7 @@ export default function Animacao({ roteiro, pedido, aoMudarPasso }: Props) {
           <div className="space-y-3 p-4 @xl:space-y-4 @xl:p-5">
             <div>
               <h3 className="font-semibold @xl:text-lg">
-                Step {atual.passo}. {titulo(atual)}
+                {nome(atual.passo)}. {titulo(atual)}
                 {atual.noOlho && <span className="ml-2 text-sm font-normal text-[var(--accent)]">by eye</span>}
                 {atual.aproximado && (
                   <span className="ml-2 text-sm font-normal text-[var(--accent)]">approximate motion</span>
@@ -225,22 +231,28 @@ export default function Animacao({ roteiro, pedido, aoMudarPasso }: Props) {
               ref={trilho}
               className="relative flex gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
             >
-              {passos.map((p, i) => (
+              {passos.map((p, i) => {
+                const comeca = partes.get(p) && partes.get(p) !== partes.get(passos[i - 1]);
+                return (
                 <button
                   key={p}
                   type="button"
-                  aria-label={`Go to step ${p}`}
+                  aria-label={`Go to ${nome(p).replace(/^Step/, "step")}`}
                   aria-current={i === posicao ? "step" : undefined}
                   onClick={() => irPara(i)}
-                  className={`h-11 min-w-11 flex-1 border-t-4 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                  className={`h-11 border-t-4 ${comeca ? "flex-none pr-3 whitespace-nowrap" : "min-w-11 flex-1"} text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] ${
                     i === posicao
                       ? "border-[var(--accent)] text-[var(--accent)]"
                       : "border-[var(--border)] text-[var(--muted)]"
                   }`}
                 >
-                  {p}
+                  {comeca && (
+                    <span className="mr-2 rounded-full bg-[var(--surface-muted)] px-2 py-1 text-xs whitespace-nowrap">{partes.get(p)}</span>
+                  )}
+                  {numero(p)}
                 </button>
-              ))}
+                );
+              })}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

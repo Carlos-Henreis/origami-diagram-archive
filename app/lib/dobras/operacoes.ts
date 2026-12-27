@@ -13,8 +13,9 @@ export const CAMPOS: Record<string, string[] | null> = {
   desenhar: [],
   puxar: ["aba", "abrindo"],
   achatar: ["aba", "canto", "tamanho", "camadas", "nome"],
-  colapsar: ["vales", "montanhas", "abrir", "camadas", "nome"],
+  colapsar: ["vales", "montanhas", "abrir", "parado", "camadas", "nome"],
   juntar: ["peca", "em", "centro_com", "camadas"],
+  posicionar: ["peca", "em", "angulo", "virar"],
   transformar: null,
   reversa: ["linha", "canto", "tamanho", "mover", "lado", "camadas", "peca", "nome"],
   cortar: ["linha", "pecas"],
@@ -35,5 +36,15 @@ export const CAMPOS: Record<string, string[] | null> = {
 
 // As que o motor já sabe animar.
 export const ANIMADAS = new Set([
-  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "encaixar", "inflar", "marcar", "desdobrar", "abrir", "armar_barco", "armar_caixa", "levantar", "arredondar", "enrolar", "repetir", "desenhar",
+  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "posicionar", "encaixar", "inflar", "marcar", "desdobrar", "abrir", "armar_barco", "armar_caixa", "levantar", "arredondar", "enrolar", "repetir", "desenhar",
 ]);
+
+// Quando os passos de outra parte recomeçam do 1, soma 100 para cada um continuar único.
+export function contador() {
+  let [base, anterior] = [0, 0];
+  return (n: number) => {
+    if (n <= anterior) base += 100;
+    anterior = n;
+    return base + n;
+  };
+}

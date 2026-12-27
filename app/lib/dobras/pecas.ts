@@ -1,5 +1,5 @@
 import { dividir, ErroDobra, fronteira, lugar, numerar, trechoNaReta, type Face, type Plano } from "./papel";
-import { aplicar, area, compor, distancia, EPS, espelho, inversa, normal, retaPor, sobrepoe, soma, translacao, type Matriz, type P, type Reta } from "./plano";
+import { aplicar, area, compor, distancia, EPS, espelho, inversa, mesmaMatriz, normal, perto, retaPor, sobrepoe, soma, translacao, type Matriz, type P, type Reta } from "./plano";
 import { levar } from "./reversa";
 import type { Movimento } from "./roteiro";
 
@@ -204,6 +204,101 @@ export function copiar(faces: Face[], nomes: string[]): Mudanca {
   };
 }
 
+// ---------- posicionar ----------
+
+export type Lugar = { em: P; angulo: number; virar: boolean };
+
+// A peça girada e virada em volta do próprio meio, com o meio da caixa em (0, 0).
+function pousada(minhas: Face[], { angulo, virar }: Lugar) {
+  const c = centroDe(minhas);
+  const t = (-angulo * Math.PI) / 180;
+  const giro: Matriz = [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0];
+  const m = compor(giro, compor(virar ? [-1, 0, 0, 1, 0, 0] : [1, 0, 0, 1, 0, 0], translacao([-c[0], -c[1]])));
+  const [a, b] = caixa(minhas.map((f) => ({ ...f, m: compor(m, f.m) })));
+  return { desvio: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as P, meia: [(b[0] - a[0]) / 2, (b[1] - a[1]) / 2] as P };
+}
+
+// Onde cada peça fica no modelo pronto. "em" conta em partes do modelo inteiro,
+// que por sua vez depende das peças: ele é o menor que cabe todas.
+export function planta(faces: Face[], lugares: Map<string, Lugar>): Map<string, P> {
+  const pousos = [...lugares].map(([peca, l]) => ({ peca, l, ...pousada(faces.filter((f) => f.peca === peca), l) }));
+  const lado = [0, 1].map((k) =>
+    Math.max(...pousos.map(({ l, meia }) => Math.max(meia[k] / Math.max(EPS, l.em[k]), meia[k] / Math.max(EPS, 1 - l.em[k]))))
+  );
+  return new Map(pousos.map(({ peca, l }) => [peca, [(l.em[0] - 0.5) * lado[0], (0.5 - l.em[1]) * lado[1]] as P]));
+}
+
+// As peças prontas saem do meio e se espalham em volta do lugar da montagem,
+// cada uma para o lado em que ela vai ficar.
+export function reunir(faces: Face[], alvos: Map<string, P>, lugares: Map<string, Lugar>): Mudanca {
+  const nomes = [...new Set(faces.map((f) => f.peca!))];
+  const peca = (x: string) => faces.filter((f) => f.peca === x);
+  const folga = 0.05;
+  const ocupados: { c: P; meia: P }[] = [];
+  const pronto = nomes.flatMap((x) => {
+    const [alvo, l] = [alvos.get(x), lugares.get(x)];
+    return alvo && l ? [{ c: alvo, meia: pousada(peca(x), l).meia }] : [];
+  });
+  const bate = (c: P, meia: P) => [...pronto, ...ocupados].some((o) => [0, 1].every((k) => Math.abs(c[k] - o.c[k]) < meia[k] + o.meia[k] + folga));
+  const movimentos: Movimento[] = [];
+  const total = Math.max(...faces.map((f) => f.camada)) + 1;
+  const novas = nomes.flatMap((x, i) => {
+    const minhas = peca(x);
+    const [a, b] = caixa(minhas);
+    const meia: P = [(b[0] - a[0]) / 2, (b[1] - a[1]) / 2];
+    const alvo = alvos.get(x) ?? [0, 0];
+    const longe = Math.hypot(...alvo);
+    const d: P = longe > EPS ? [alvo[0] / longe, alvo[1] / longe] : [0, 1];
+    let c: P = alvo;
+    for (let r = longe; bate(c, meia); r += 0.02) c = [d[0] * r, d[1] * r];
+    ocupados.push({ c, meia });
+    const centro = centroDe(minhas);
+    // Antes, todas no meio. O caminho é reto, e as camadas não se misturam.
+    const comeco = translacao([-centro[0], -centro[1]]);
+    const { m, movimento } = passeio([0, 0], 0, c);
+    movimentos.push(movimento);
+    return minhas.map((f): Face => {
+      const [antes, camada] = [compor(comeco, f.m), f.camada + (nomes.length - 1 - i) * total];
+      return { ...f, m: compor(m, antes), camada, inicio: { m: antes, camada }, movimento: i };
+    });
+  });
+  return { faces: numerar(novas), movimentos };
+}
+
+// Leva a peça pelo ar até o lugar dela, girando e virando no caminho.
+export function posicionar(faces: Face[], peca: string, lugar_: Lugar, alvo: P): Mudanca {
+  const minhas = faces.filter((f) => f.peca === peca);
+  const c = centroDe(minhas);
+  const { desvio } = pousada(minhas, lugar_);
+  const fim: P = [alvo[0] - desvio[0], alvo[1] - desvio[1]];
+  const [a, b] = caixa(minhas);
+  const alto = (lugar_.virar ? (b[0] - a[0]) / 2 : 0) + 0.12;
+  const giro = (-lugar_.angulo * Math.PI) / 180;
+  const em = (t: number) => {
+    const [cz, sz] = [Math.cos(giro * t), Math.sin(giro * t)];
+    const v = lugar_.virar ? Math.PI * t : 0;
+    const [cv, sv] = [Math.cos(v), Math.sin(v)];
+    const [x, y] = [c[0] + (fim[0] - c[0]) * t, c[1] + (fim[1] - c[1]) * t];
+    const l = [
+      [cz * cv, -sz, cz * sv],
+      [sz * cv, cz, sz * sv],
+      [-sv, 0, cv],
+    ];
+    return l.flatMap((r, k) => [...r, [x, y, alto * Math.sin(Math.PI * t)][k] - r[0] * c[0] - r[1] * c[1]]);
+  };
+  const m = em(1);
+  const plana: Matriz = [m[0], m[4], m[1], m[5], m[3], m[7]];
+  const [baixo, cima] = [Math.min, Math.max].map((g) => g(...minhas.map((f) => f.camada)));
+  return {
+    faces: numerar(
+      faces.map((f) =>
+        f.peca === peca ? { ...comecar(f), m: compor(plana, f.m), camada: lugar_.virar ? baixo + cima - f.camada : f.camada, movimento: 0 } : f
+      )
+    ),
+    movimentos: [{ tipo: "chaves", chaves: Array.from({ length: 49 }, (_, i) => em(i / 48)) }],
+  };
+}
+
 // ---------- encaixar ----------
 
 const MOMENTOS = 48;
@@ -218,10 +313,16 @@ export function encaixar({ movem, ficam, reta, sentido }: Plano, bolso: string |
   const pouso = movem.map((f) => ({ ...f, m: compor(r, f.m) }));
   const tocam = (f: Face, quem: Face[]) => quem.some((g) => sobrepoe(lugar(f), lugar(g)));
 
-  // Sem "bolso", a ponta volta para o vão de onde ela sai: a tampa é o papel da
-  // frente dela que termina na própria dobra.
-  const saida = Math.max(...movem.map((f) => f.camada));
-  const chamada = (f: Face) => (bolso === undefined ? f.camada > saida && trechoNaReta(f, reta) !== null : f.abas.includes(bolso));
+  // Sem "bolso", a ponta entra no vão logo acima dela: a tampa é o papel da
+  // frente que termina na própria dobra. Só contam as camadas que atravessam a
+  // dobra, e não os cantos que já estavam dobrados em cima da ponta.
+  const atravessa = (f: Face) =>
+    ficam.some((g) => {
+      const s = mesmaMatriz(f.m, g.m) && fronteira(f, g);
+      return s && s.every((p) => Math.abs(distancia(reta, aplicar(f.m, p))) < EPS * 100);
+    });
+  const saida = Math.max(...movem.filter(atravessa).map((f) => f.camada));
+  const chamada = (f: Face) => (bolso === undefined ? f.camada > saida : f.abas.includes(bolso));
   const chamadas = ficam.filter((f) => chamada(f) && tocam(f, pouso));
   const outras = ficam.filter((f) => !chamada(f) && tocam(f, pouso));
   const donas = new Set(chamadas.map((f) => f.peca));
@@ -230,6 +331,7 @@ export function encaixar({ movem, ficam, reta, sentido }: Plano, bolso: string |
   if (!tampa.length) throw new ErroDobra(bolso === undefined ? 'a ponta não sai de um bolso. Diga em qual ela entra, em "bolso"' : `a ponta não chega ao bolso "${bolso}"`);
 
   // A boca do bolso: a beirada dele mais perto do vinco.
+  if (bolso === undefined && !tampa.some((f) => trechoNaReta(f, reta))) throw new ErroDobra('a ponta não sai de um bolso. Diga em qual ela entra, em "bolso"');
   const alturas = tampa.flatMap(lugar).map((p) => -longe(p));
   const beirada = Math.min(...alturas);
   // A própria dobra pode ser a boca. Aí a ponta entra entre as camadas da aba.
@@ -360,10 +462,14 @@ function metadeDeCima(aba: Face[], reta: Reta): Face[] {
 function abrirBoca(cima: Face[], reta: Reta, n: P, movimentos: Movimento[]): Face[] {
   const trechos = cima.flatMap((f) => trechoNaReta(f, reta) ?? []);
   const [a, b] = [Math.min(...trechos), Math.max(...trechos)];
-  const meio = soma(reta.p, reta.d, (a + b) / 2);
+  // Quando a tampa tem papel que não chega à boca, ele termina num canto dela.
+  // Esse canto é o que está solto, e é ele que levanta.
+  const pontas = [a, b].map((t) => soma(reta.p, reta.d, t));
+  const solto = pontas.find((p) => cima.some((f) => !trechoNaReta(f, reta) && lugar(f).some((q) => perto(p, q))));
+  const meio = solto ?? soma(reta.p, reta.d, (a + b) / 2);
   const [alto, recua] = [(b - a) * 0.26, (b - a) * 0.14];
   return cima.flatMap((f) => {
-    if (!trechoNaReta(f, reta)) return [f];
+    if (solto ? !lugar(f).some((q) => perto(solto, q)) : !trechoNaReta(f, reta)) return [f];
     const naFolha = aplicar(inversa(f.m), meio);
     return f.o.flatMap((p, i): Face[] => {
       const q = f.o[(i + 1) % f.o.length];

@@ -118,8 +118,8 @@ class Leitor {
     for (const [nome, peca] of Object.entries(raiz.pecas)) {
       this.peca = nome;
       if (ehMapa(peca)) {
-        this.campos(peca, ["papel", "passos"], ["pecas", nome]);
-        pecas[nome] = this.lerPeca(peca, ["pecas", nome]);
+        this.campos(peca, ["titulo", "papel", "passos"], ["pecas", nome]);
+        pecas[nome] = { ...this.lerPeca(peca, ["pecas", nome]), titulo: this.titulo(peca, ["pecas", nome]) };
       } else this.erro(["pecas", nome], `a peça "${nome}" precisa de "papel" e "passos"`);
     }
     this.peca = undefined;
@@ -131,9 +131,19 @@ class Leitor {
       this.erro(["montagem"], 'faltou "montagem" com "usar", dizendo quais peças entram no modelo');
       return undefined;
     }
-    this.campos(valor, ["usar", "passos"], ["montagem"]);
+    this.campos(valor, ["titulo", "usar", "passos"], ["montagem"]);
     const usar: Record<string, string> = {};
-    for (const [copia, peca] of Object.entries(valor.usar)) {
+    const tamanhos: Record<string, number> = {};
+    for (const [copia, item] of Object.entries(valor.usar)) {
+      let peca = item;
+      if (ehMapa(item)) {
+        const aqui = ["montagem", "usar", copia];
+        this.campos(item, ["peca", "tamanho"], aqui);
+        this.exigir(item, "peca", aqui);
+        peca = item.peca;
+        const t = this.tamanho(item.tamanho, [...aqui, "tamanho"]);
+        if (t) tamanhos[copia] = t;
+      }
       usar[copia] = String(peca);
       if (!Object.hasOwn(pecas, usar[copia])) {
         this.erro(["montagem", "usar", copia], `não encontrei a peça "${peca}"${sugestao(String(peca), Object.keys(pecas))}`);
@@ -144,7 +154,19 @@ class Leitor {
     this.copias = new Set(Object.keys(usar));
     const passos = this.lerPassos(valor.passos, ["montagem", "passos"]);
     this.copias = null;
-    return { usar, passos };
+    return { titulo: this.titulo(valor, ["montagem"]), usar, tamanhos, passos };
+  }
+
+  private titulo(mapa: Mapa, caminho: Caminho) {
+    if (mapa.titulo === undefined || typeof mapa.titulo === "string") return mapa.titulo as string | undefined;
+    this.erro([...caminho, "titulo"], '"titulo" deve ser um texto');
+  }
+
+  private tamanho(valor: unknown, caminho: Caminho) {
+    if (valor === undefined) return undefined;
+    const t = lerPorcentagem(valor);
+    if (!t) this.erro(caminho, '"tamanho" é o lado menor do papel comparado com a folha inteira, como 50%');
+    return t ? parseFloat(String(valor)) / 100 : undefined;
   }
 
   private lerPeca(mapa: Mapa, caminho: Caminho): Peca {
@@ -161,7 +183,9 @@ class Leitor {
       this.erro(caminho, 'faltou o "papel", com proporcao, frente e verso');
       return papel;
     }
-    this.campos(valor, ["proporcao", "em_cima", "frente", "verso"], caminho);
+    this.campos(valor, ["proporcao", "tamanho", "em_cima", "frente", "verso"], caminho);
+    const tamanho = this.tamanho(valor.tamanho, [...caminho, "tamanho"]);
+    if (tamanho) papel.tamanho = tamanho;
     const proporcao = lerProporcao(valor.proporcao);
     if (proporcao) Object.assign(papel, proporcao);
     else this.erro([...caminho, "proporcao"], '"proporcao" deve ser largura:altura entre aspas, como "1:1", "1:2" ou "1:√2"');
@@ -328,6 +352,7 @@ class Leitor {
       this.exigir(campos, "tamanho", aqui);
     }
     if (operacao === "colapsar") {
+      if (campos.parado !== undefined) this.referencia(campos.parado, [...aqui, "parado"], "ponto");
       for (const campo of ["vales", "montanhas", "abrir"]) {
         if (campo === "abrir" && campos.abrir === undefined) continue;
         this.exigir(campos, campo, aqui, (v, c) => this.lista(v, c, (item, onde) => {
@@ -375,6 +400,16 @@ class Leitor {
       for (const campo of ["vales", "montanhas"]) {
         if (campos[campo] !== undefined) this.lista(campos[campo], [...aqui, campo], (v, c) => this.referencia(v, c, "linha"));
       }
+    }
+    if (operacao === "posicionar") {
+      this.exigir(campos, "peca", aqui);
+      this.exigir(campos, "em", aqui, (v, c) => {
+        if (!Array.isArray(v) || v.length !== 2 || v.some((x) => lerPorcentagem(x) === null)) {
+          this.erro(c, '"em" é o meio da peça no modelo pronto, da esquerda e de cima, como [50%, 25%]');
+        }
+      });
+      if (campos.angulo !== undefined && typeof campos.angulo !== "number") this.erro([...aqui, "angulo"], '"angulo" deve ser um número em graus');
+      if (campos.virar !== undefined) this.umDe(campos, "virar", ["sim"], aqui);
     }
     if (operacao === "juntar") {
       this.exigir(campos, "peca", aqui);

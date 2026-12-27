@@ -905,3 +905,34 @@ test("vincar com por leva o ponto até a linha", () => {
   const pontos = fim(quadros.at(-1)!).flat();
   assert.ok(pontos.some((p) => Math.abs(p[0]) < 1e-4 && Math.abs(p[1] - (Math.sqrt(3) / 2 - 0.5)) < 1e-4));
 });
+
+test("tangram: cada peça é uma parte, e as sete fecham o quadrado sem sobra nem falta", () => {
+  const { quadros, cores } = modelo("origami-tangram-puzzle");
+  assert.deepEqual([...new Set(quadros.map((q) => q.parte))], ["Piece A", "Piece C", "Piece D", "Piece E", "Assembly"]);
+  // Os passos do PDF recomeçam em cada parte, e aqui cada um tem um número só dele.
+  const passos = [...new Set(quadros.map((q) => q.passo))];
+  assert.deepEqual(passos, [...passos].sort((a, b) => a - b));
+  assert.equal(quadros.find((q) => q.parte === "Piece C")!.passo, 101);
+  assert.equal(cores!.length, 3);
+  for (const q of quadros.filter((x) => x.parte !== "Assembly" && ["dobrar", "colapsar", "encaixar"].includes(x.acao))) {
+    for (let i = 1; i < 8; i++) assert.ok(rasgo(q, i / 8) < 1e-4, `${q.parte}, passo ${q.passo}: ${rasgo(q, i / 8)}`);
+  }
+  const ultimo = quadros.at(-1)!;
+  const lado = Math.SQRT1_2;
+  quase(caixa(fim(ultimo)), [-lado / 2, lado / 2, -lado / 2, lado / 2]);
+  // Fora das emendas, todo ponto do quadrado está coberto por uma cor só.
+  const lugares = fim(ultimo);
+  for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) {
+    const p: P = [((i + 0.31) / 20 - 0.5) * lado, ((j + 0.47) / 20 - 0.5) * lado];
+    const aqui = new Set(ultimo.faces.flatMap((f, k) => (contem(lugares[k], p) ? [f.cor ?? 0] : [])));
+    assert.equal(aqui.size, 1, `${p}`);
+  }
+});
+
+test("montagem: avisa quando falta a posição ou o tamanho está errado", () => {
+  const texto = readFileSync("src/content/animations/origami-tangram-puzzle/animation.yaml", "utf8");
+  assert.match(erro(texto.replace("tamanho: 50% }", "tamanho: meio }")), /lado menor do papel/);
+  assert.match(erro(texto.replace("em: [50%, 25%]", "em: [50%]")), /meio da peça/);
+  assert.match(erro(texto.replace("parado: canto.sup_dir", "parado: deitado")), /ponto/);
+  assert.match(erro(arquivo(QUADRADO, "posicionar: { peca: a, em: [50%, 50%] }")), /montagem/);
+});

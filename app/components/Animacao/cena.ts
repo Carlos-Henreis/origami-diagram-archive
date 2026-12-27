@@ -49,6 +49,8 @@ const DURACAO: Record<Quadro["acao"], number> = {
   cortar: 1.6,
   juntar: 2,
   copiar: 1.8,
+  reunir: 2.4,
+  posicionar: 2,
   encaixar: 3.2,
   inflar: 5,
   marcar: 3.2,
@@ -139,11 +141,11 @@ function curvar({ cantos, triangulos, momentos }: Malha, e: number) {
   return { pontos: lugares.map((p, i) => p.map((v, j) => v + normais[i][j] * cantos[i][1] * FOLGA) as V), normais };
 }
 
-function criarMalha(cor: string) {
+function criarMalha() {
   const geometria = new BufferGeometry();
   const malha = new Mesh(
     geometria,
-    new MeshLambertMaterial({ color: cor, side: FrontSide, polygonOffset: true, polygonOffsetFactor: 0.01, polygonOffsetUnits: 4 })
+    new MeshLambertMaterial({ vertexColors: true, side: FrontSide, polygonOffset: true, polygonOffsetFactor: 0.01, polygonOffsetUnits: 4 })
   );
   malha.frustumCulled = false;
   return malha;
@@ -189,6 +191,8 @@ function formar(d: Desenho) {
   return new TubeGeometry(new QuadraticBezierCurve3(a, b, c), 24, d.espessura / 2, 8);
 }
 
+type Caixa = { centro: Vector3; tamanho: Vector3 };
+
 // De onde se olha. Fica fora da cena para sobreviver a uma troca de roteiro.
 export type Olhar = { guinada: number; inclinacao: number };
 
@@ -207,7 +211,8 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
   cena.add(sol);
 
   const modelo = new Group();
-  const [frente, verso] = [criarMalha(papel.frente), criarMalha(papel.verso)];
+  const [frente, verso] = [criarMalha(), criarMalha()];
+  const papeis = [[papel.frente, papel.verso], ...(roteiro.cores ?? [])].map((c) => c.map((x) => new Color(x)));
   const linhas = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true, side: 2 }));
   linhas.frustumCulled = false;
   const dobra = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: 0xf0521f, depthTest: false, side: 2 }));
@@ -228,7 +233,7 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
 
   // Enquadramento de cada quadro: o papel antes e depois, ou o detalhe ampliado.
   let foco: { passo: number; p: P } | null = null;
-  const caixas = quadros.map((q) => {
+  const caixas = quadros.map((q): Caixa & { depois?: Caixa } => {
     if (q.foco) foco = { passo: q.passo, p: q.foco };
     if (foco && foco.passo === q.passo) {
       return { centro: new Vector3(foco.p[0], foco.p[1], 0), tamanho: new Vector3(0.34, 0.34, 0) };
@@ -241,12 +246,36 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
     // Ao virar ou girar o modelo passa por outras posições, simétricas ao centro.
     if (q.acao === "virar") pontos.push(...pontos.map(([x, y, z]): V => (q.eixo === "vertical" ? [x, -y, z] : [-x, y, z])));
     if (q.acao === "girar") pontos.push(...pontos.flatMap(([x, y, z]): V[] => [[y, x, z], [-y, -x, z]]));
-    const [min, max] = [Math.min, Math.max].map((g) => [0, 1].map((k) => g(...pontos.map((p) => p[k]))));
-    return {
-      centro: new Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, 0),
-      tamanho: new Vector3(max[0] - min[0], max[1] - min[1], 0),
+    const caixa = (pontos: V[]): Caixa => {
+      const [min, max] = [Math.min, Math.max].map((g) => [0, 1].map((k) => g(...pontos.map((p) => p[k]))));
+      return {
+        centro: new Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, 0),
+        tamanho: new Vector3(max[0] - min[0], max[1] - min[1], 0),
+      };
     };
+    // Na montagem, a câmera se aproxima quando a peça chega ao lugar dela.
+    return { ...caixa(pontos), depois: q.acao === "posicionar" ? caixa(pontos.slice(pontos.length / 2)) : undefined };
   });
+
+  // Um vinco em que o papel está dobrado já tem o contorno escuro. Os dois no
+  // mesmo lugar ficariam piscando.
+  const vincosLivres = quadros.map((q) =>
+    q.contornos.map((contorno) =>
+      q.vincos.filter(
+        ([k, a, b]) =>
+          !contorno.some(([j, c, d]) => {
+            if (j !== k) return false;
+            const t = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1;
+            const u: P = [(d[0] - c[0]) / t, (d[1] - c[1]) / t];
+            return [a, b].every((p) => {
+              const v: P = [p[0] - c[0], p[1] - c[1]];
+              const ao = v[0] * u[0] + v[1] * u[1];
+              return Math.abs(v[0] * u[1] - v[1] * u[0]) < 1e-4 && ao > -1e-4 && ao < t + 1e-4;
+            });
+          })
+      )
+    )
+  );
 
   let tracejado = -1;
   const [corBorda, corVinco] = [new Color("#20242a"), new Color("#98a0a6")];
@@ -264,8 +293,13 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
     const triangulos: number[] = [];
     const invertidos: number[] = [];
     const luz: [number[], number[]] = [[], []];
+    const tinta: [number[], number[]] = [[], []];
+    const pintar = (cor: number, vertices: number) => {
+      for (let j = 0; j < vertices; j++) papeis[cor].forEach((c, lado) => tinta[lado].push(c.r, c.g, c.b));
+    };
     if (q.malha && curva) {
       for (const [a, b, c] of q.malha.triangulos) {
+        pintar(0, 3);
         for (const i of [a, b, c]) {
           triangulos.push(...curva.pontos[i]);
           luz[0].push(...curva.normais[i]);
@@ -279,12 +313,15 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
     q.faces.forEach((f, k) => {
       const v = f.o.map(onde[k]);
       for (let j = 2; j < v.length; j++) {
+        pintar(f.cor ?? 0, 3);
         triangulos.push(...v[0], ...v[j - 1], ...v[j]);
         invertidos.push(...v[0], ...v[j], ...v[j - 1]);
       }
     });
     trocar(frente.geometry, "position", triangulos);
     trocar(verso.geometry, "position", invertidos);
+    trocar(frente.geometry, "color", tinta[0]);
+    trocar(verso.geometry, "color", tinta[1]);
     if (curva) {
       // Num modelo com partes curvas e partes planas, as planas entram depois.
       for (let i = luz[0].length; i < triangulos.length; i += 9) {
@@ -324,9 +361,15 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
 
     const { guinada, inclinacao } = olhar;
     const passagem = suave(limitar(p * 4));
-    const [antes, agora] = [caixas[Math.max(0, i - 1)], caixas[i]];
+    const agora = caixas[i];
+    const antes = caixas[Math.max(0, i - 1)].depois ?? caixas[Math.max(0, i - 1)];
     const centro = antes.centro.clone().lerp(agora.centro, passagem);
     const tamanho = antes.tamanho.clone().lerp(agora.tamanho, passagem);
+    if (agora.depois) {
+      const chegada = suave(limitar((p - 0.6) / 0.4));
+      centro.lerp(agora.depois.centro, chegada);
+      tamanho.lerp(agora.depois.tamanho, chegada);
+    }
     const aspecto = Math.max(0.2, alvo.clientWidth / Math.max(1, alvo.clientHeight));
     const meiaAltura = Math.max((tamanho.x * 1.15) / aspecto, tamanho.y * 1.15) / 2 + 0.04;
     // Cada linha é uma tira no plano da própria face. Assim o papel que está na
@@ -334,7 +377,8 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
     const meiaLinha = (LINHA * meiaAltura) / Math.max(1, alvo.clientHeight);
     const pontos: number[] = [];
     const cores: number[] = [];
-    for (const [lista, cor] of [[q.vincos, corVinco], [q.bordas, corBorda], [q.contornos[e < 0.5 ? 0 : 1], corBorda]] as const) {
+    const metade = e < 0.5 ? 0 : 1;
+    for (const [lista, cor] of [[vincosLivres[i][metade], corVinco], [q.bordas, corBorda], [q.contornos[metade], corBorda]] as const) {
       for (const [k, a, b] of lista) {
         const t = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const n: P = [(-(b[1] - a[1]) / t) * meiaLinha, ((b[0] - a[0]) / t) * meiaLinha];

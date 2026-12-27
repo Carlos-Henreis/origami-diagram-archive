@@ -1,4 +1,4 @@
-import { ANIMADAS, CAMPOS } from "./operacoes";
+import { ANIMADAS, CAMPOS, contador } from "./operacoes";
 import { BORDAS, CANTOS } from "./referencias";
 
 // O que pode vir no ponto em que se está escrevendo. Lê o texto por conta
@@ -25,6 +25,7 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   puxar: ["puxar: { aba: ${}, abrindo: [${}] }", "puxa uma aba para fora"],
   achatar: ["achatar: { canto: ${}, tamanho: [${6%}, ${12%}] }", "abre e achata a prega"],
   cortar: ["cortar: { linha: ${}, pecas: [${a}, ${b}] }", "corta a folha em duas"],
+  posicionar: ["posicionar: { peca: ${}, em: [${}, ${}], angulo: ${} }", "leva a peça ao lugar dela no modelo pronto"],
   juntar: ["juntar: { peca: ${}, em: ${} }", "põe uma peça sobre a outra"],
   encaixar: ["encaixar: { peca: ${}, linha: ${}, mover: ${}, camadas: ${}, bolso: ${} }", "dobra e enfia no bolso"],
   afundar: ["afundar: { linha: ${}, mover: ${}, camadas: ${} }", "empurra um canto para dentro"],
@@ -411,9 +412,11 @@ export function sugerir(texto: string, pos: number, pedido = false): Sugestoes |
 export function trechosDosPassos(texto: string) {
   const linhas = texto.split("\n");
   const passos: { n: number; de: number; ate: number }[] = [];
+  // Cada parte começa a contar de novo, e o motor soma 100 para não confundir.
+  const contar = contador();
   linhas.forEach((l, i) => {
     const n = l.match(/^\s*-\s+n:\s*(\d+)/);
-    if (n) passos.push({ n: Number(n[1]), de: i + 1, ate: i + 1 });
+    if (n) passos.push({ n: contar(Number(n[1])), de: i + 1, ate: i + 1 });
     else if (passos.length && l.trim() && !/^\s*#/.test(l) && /^\s/.test(l)) passos.at(-1)!.ate = i + 1;
   });
   return passos;
