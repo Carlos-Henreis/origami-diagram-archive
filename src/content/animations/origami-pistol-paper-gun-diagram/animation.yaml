@@ -1,0 +1,108 @@
+# Pistola de Thoki Yenn, em papel 1:2. "n" é o número do passo no PDF.
+papel: { proporcao: "2:1", em_cima: lado, frente: "#ffffff", verso: "#d9722e" }
+cena: { fundo: "#26282d" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.direita, ate: borda.base, nome: d1 }
+  - n: 2
+    fazer:
+      - vincar: { linha: { por: [canto.inf_esq, canto.sup_dir] }, mover: canto.inf_dir, nome: d2 }
+  # O terço do cabo é dobrado e volta, em vez de só vincado: assim ele guarda o
+  # nome "cabo", que o passo 19 usa. A volta deixa uma prega de 0,2%, que não se vê.
+  - n: 3
+    texto: Fold and unfold.
+    fazer:
+      - dobrar: { linha: { por: d1 x d2, angulo: 90 }, mover: canto.sup_dir, nome: t2 }
+      - dobrar: { linha: { por: { em: borda.topo, a: 99.7% }, angulo: 90 }, mover: t2.ponta, camadas: 1, nome: cabo }
+  - n: 4
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: t2, nome: t1 }
+  - n: 5
+    fazer:
+      - vincar: { levar: borda.base, ate: borda.topo, camadas: todas, nome: meio }
+  - n: 6
+    fazer:
+      - dobrar: { levar: borda.topo, ate: meio, camadas: todas, nome: a_cima }
+      - dobrar: { levar: borda.base, ate: meio, camadas: todas, nome: a_baixo }
+  - n: 7
+    fazer:
+      - vincar: { levar: a_cima, ate: meio, camadas: todas, nome: q_cima }
+      - vincar: { levar: a_baixo, ate: meio, camadas: todas, nome: q_baixo }
+  - n: 8
+    fazer:
+      - dobrar: { linha: t1, mover: borda.esquerda x meio, tipo: montanha, camadas: todas, nome: cano }
+  - n: 9
+    fazer:
+      - vincar: { linha: { por: t1 x q_cima, angulo: 45 }, mover: t1 x a_cima, camadas: todas, nome: g_cima }
+      - vincar: { linha: { por: t1 x q_baixo, angulo: -45 }, mover: t1 x a_baixo, camadas: todas, nome: g_baixo }
+  - n: 10
+    fazer:
+      - vincar: { linha: { por: [g_cima.cima, g_baixo.baixo] }, mover: t1 x meio, camadas: todas, nome: gola }
+  # O motor não abre uma dobra e fecha outras no mesmo movimento. Por isso o
+  # passo 8 volta, e a gola fecha de uma vez, com o resultado do passo 12.
+  - n: 11
+    texto: Reopen the barrel, then collapse the collar along the creases.
+    fazer:
+      - desdobrar: [cano]
+      - colapsar:
+          vales:
+            - gola
+            - { linha: q_cima, trecho: [borda.esquerda, t1] }
+            - { linha: q_baixo, trecho: [borda.esquerda, t1] }
+          montanhas:
+            - { linha: t1, trecho: [t1 x q_cima, t1 x q_baixo] }
+            - g_cima
+            - g_baixo
+  - n: 12
+    texto: Pleat so the folded edge meets the collar.
+    fazer:
+      - dobrar: { levar: t2 x q_cima, ate: t1 x q_cima, camadas: 2, nome: prega_1 }
+      - dobrar: { linha: { por: t2 x meio, angulo: 90 }, mover: canto.inf_dir, camadas: 2, nome: prega_2 }
+  - n: 13
+    fazer:
+      - vincar: { levar: borda.direita, ate: t2, camadas: 2, nome: c1 }
+      - vincar: { levar: borda.direita, ate: prega_1, camadas: 2, nome: c2 }
+  # Aqui também a prega volta, para os lados do cabo fecharem junto com ela.
+  - n: 14
+    texto: Open the pleat and crease the corners.
+    fazer:
+      - desdobrar: [prega_1, prega_2]
+      - vincar: { linha: { por: t2 x q_cima, angulo: 45 }, mover: canto.inf_dir, camadas: todas, trecho: [t2 x q_cima, c1.cima], nome: e_cima }
+      - vincar: { linha: { por: t2 x q_baixo, angulo: -45 }, mover: canto.inf_dir, camadas: todas, trecho: [t2 x q_baixo, c1.baixo], nome: e_baixo }
+  - n: 15
+    texto: Push in the sides as the pleat closes.
+    fazer:
+      - vincar: { linha: { por: [t2 x q_cima, c2.cima] }, mover: t2 x a_cima, camadas: todas, trecho: [t2 x q_cima, c2.cima], nome: r_cima }
+      - vincar: { linha: { por: [t2 x q_baixo, c2.baixo] }, mover: t2 x a_baixo, camadas: todas, trecho: [t2 x q_baixo, c2.baixo], nome: r_baixo }
+      - vincar: { linha: { por: t2 x q_cima, angulo: 118.91505 }, mover: canto.inf_dir, camadas: todas, trecho: [t2 x q_cima, a_cima], nome: s_cima }
+      - vincar: { linha: { por: t2 x q_baixo, angulo: -118.91505 }, mover: canto.inf_dir, camadas: todas, trecho: [t2 x q_baixo, a_baixo], nome: s_baixo }
+      - colapsar:
+          vales:
+            - prega_1
+            - { linha: r_cima, trecho: [t2 x q_cima, c2.cima] }
+            - { linha: r_baixo, trecho: [t2 x q_baixo, c2.baixo] }
+          montanhas:
+            - { linha: t2, trecho: [t2 x q_cima, t2 x q_baixo] }
+            - { linha: e_cima, trecho: [t2 x q_cima, e_cima.cima] }
+            - { linha: e_baixo, trecho: [t2 x q_baixo, e_baixo.baixo] }
+            - { linha: s_cima, trecho: [t2 x q_cima, s_cima.cima] }
+            - { linha: s_baixo, trecho: [t2 x q_baixo, s_baixo.baixo] }
+  - n: 16
+    fazer:
+      - dobrar: { canto: borda.direita x a_cima, tamanho: 6.25%, camadas: todas, nome: p_cima }
+      - dobrar: { canto: borda.direita x a_baixo, tamanho: 6.25%, camadas: todas, nome: p_baixo }
+  - n: 17
+    fazer:
+      - dobrar: { linha: meio, mover: borda.direita x a_cima, camadas: todas, nome: metade }
+  - n: 18
+    texto: Inside reverse fold.
+    fazer:
+      - reversa: { linha: { por: c2 x meio, angulo: -14 }, mover: borda.direita x meio, camadas: todas }
+  # O cabo gira 25 graus com duas dobras escondidas dentro do corpo. O centro fica
+  # no alto da prega, e "destino" deixa o cabo atrás da parede da frente.
+  - n: 19
+    texto: Hold the body and pull the grip down.
+    fazer:
+      - dobrar: { linha: { em: meio, a: 61.8%, angulo: -58 }, mover: p_baixo.dir, tipo: montanha, destino: entre 2 e 3, aba: cabo, nome: cabo_1 }
+      - dobrar: { linha: { por: cabo_1.cima, angulo: -70.5 }, mover: p_baixo.dir, tipo: montanha, destino: entre 2 e 3, aba: cabo_1, nome: cabo_2 }
