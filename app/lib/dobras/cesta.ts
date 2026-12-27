@@ -168,18 +168,19 @@ function rigido(c: Cesta, zona: Zona, lado: number, [x, y]: P, d: number, e: num
 }
 
 // Em que altura cada parte fica depois que a parede sobe, na direção que era para
-// cima no papel plano. Quem virou de cabeça para baixo conta ao contrário.
+// cima no papel plano. Quem virou de cabeça para baixo conta ao contrário, e a barra
+// vira uma vez a mais que a folha dela.
 const ALTURAS: Record<Zona, [number, number][]> = {
   // [folha, barra] depois da primeira parede e depois da segunda.
   fundo: [[0, 0], [0, 0]],
   parede1: [[0, 0], [0, 0]],
   parede2: [[0, 0], [0, 0]],
-  aba1: [[0, -1], [0, -1]],
-  aba2: [[1, 2], [-2, -1]],
+  aba1: [[0, 1], [0, 1]],
+  aba2: [[1, -2], [-2, 1]],
   t1: [[1, 1], [1, 1]],
-  t2: [[-3, -4], [-3, -4]],
-  t3: [[1, 2], [-8, -7]],
-  t4: [[-3, -4], [6, 5]],
+  t2: [[-3, 4], [-3, 4]],
+  t3: [[1, -2], [-8, 7]],
+  t4: [[-3, 4], [6, -5]],
 };
 
 export type Passo = {

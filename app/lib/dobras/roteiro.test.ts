@@ -763,13 +763,24 @@ test("cesta: as paredes sobem e as pontas fecham sem rasgar, com as barras escon
     const g = b.faces[i];
     assert.ok(longe(mover(a.movimentos, f.movimento, aplicar(f.m, p), 1), mover(b.movimentos, g.movimento, aplicar(g.m, p), 0)) < 1e-5);
   }));
-  // As duas barras ficam entre as abas: por fora só aparece a cor, e por dentro só o branco.
-  // A altura conta na direção da cor, que nas abas aponta para fora da cesta.
-  const altura = (sinal: number, barra: boolean) =>
-    b.faces.filter((f) => f.o.every((p) => p[1] * sinal > 0.124 && Math.abs(p[0]) > (barra ? 0.437 : 0.249)) && f.o.some((p) => Math.abs(p[0]) > 0.3) && f.o.some((p) => Math.abs(p[0]) > 0.45) === barra).map((f) => f.camadas[1]);
-  const [aba1, barra1, aba2, barra2] = [altura(1, false), altura(1, true), altura(-1, false), altura(-1, true)];
-  assert.ok([aba1, barra1, aba2, barra2].every((l) => l.length === 2));
-  assert.ok(Math.min(...aba1) > Math.max(...barra1, ...barra2) && Math.max(...aba2) < Math.min(...barra1, ...barra2));
+  // Onde cada camada fica de verdade: a altura dela, na direção em que a face está virada.
+  const alturas = (q: Quadro, para: (v: number[]) => number, vale: (p: P[]) => boolean) =>
+    q.faces.filter((f) => vale(f.o)).map((f) => {
+      const [o, x, y] = [[0, 0], [1, 0], [0, 1]].map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p as P), 1));
+      const [u, v] = [x.map((n, i) => n - o[i]), y.map((n, i) => n - o[i])];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      return Math.round(para(n) * f.camadas[1] * f.lados[1]) + 0;
+    });
+  // O fundo inclina 0,7 para trás. Tudo que dobrou nas pontas fica em cima dele, dentro da cesta.
+  const paraCima = ([, y, z]: number[]) => y * Math.sin(0.7) + z * Math.cos(0.7);
+  for (const q of [a, b, modelo("origami-oval-basket").quadros.at(-1)!]) {
+    const doFundo = alturas(q, paraCima, (o) => o.every((p) => Math.abs(p[1]) < 0.1251 && Math.abs(p[0]) > 0.2499) && o.some((p) => Math.abs(p[0]) > 0.3));
+    assert.ok(doFundo.length === 16 && doFundo.every((h) => h > 0), doFundo.join());
+  }
+  // Na ponta direita, contando para dentro da cesta: aba, as duas barras, aba.
+  const daPonta = (sinal: number, barra: boolean) =>
+    alturas(b, ([x]) => -x, (o) => o.every((p) => p[1] * sinal > 0.124 && p[0] > (barra ? 0.437 : 0.249)) && o.some((p) => p[0] > 0.45) === barra);
+  assert.deepEqual([daPonta(1, false), daPonta(1, true), daPonta(-1, true), daPonta(-1, false)], [[0], [1], [1], [2]]);
   // No fim as pontas fecham a boca.
   const beirada = b.faces.flatMap((f) => f.o.filter((p) => Math.abs(p[1]) > 0.499).map((p) => mover(b.movimentos, f.movimento, aplicar(f.m, p), 1)));
   assert.ok(Math.abs(Math.max(...beirada.map((v) => v[0])) - 0.25) < 1e-5);
