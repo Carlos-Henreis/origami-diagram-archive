@@ -13,7 +13,7 @@ export const CAMPOS: Record<string, string[] | null> = {
   desenhar: [],
   puxar: ["aba", "abrindo"],
   achatar: ["aba", "canto", "tamanho", "camadas", "nome"],
-  colapsar: ["vales", "montanhas", "nome"],
+  colapsar: ["vales", "montanhas", "camadas", "nome"],
   juntar: ["peca", "em", "centro_com"],
   transformar: null,
   reversa: ["linha", "canto", "tamanho", "mover", "lado", "camadas", "peca", "nome"],
@@ -23,7 +23,7 @@ export const CAMPOS: Record<string, string[] | null> = {
   afundar: ["linha", "canto", "tamanho", "mover", "camadas", "peca", "nome"],
   inflar: ["sopro", "quanto", "parados", "abrindo"],
   marcar: ["vales", "montanhas"],
-  // Uma lista de nomes, ou "todas".
+  // Uma lista de nomes, "todas", ou as linhas da folha que abrem, em "linhas".
   desdobrar: [],
   abrir: ["eixo", "atras", "quanto"],
   armar_barco: ["quanto"],

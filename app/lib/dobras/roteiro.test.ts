@@ -819,3 +819,38 @@ test("cesta: avisa quando a ordem ou o papel não servem", () => {
   assert.match(erro(texto.replace("enrolar: { linha: c1 }", "enrolar: { linha: f1 }")), /não é um vinco que dá a volta/);
   assert.match(erro(texto + "      - virar: horizontal\n"), /em pé/);
 });
+
+test("trevo: afunda, abre as pétalas e termina com quatro folhas iguais", () => {
+  const quadros = modelo("origami-four-leaf-clover").quadros;
+  for (const q of quadros.filter((x) => ["colapsar", "desdobrar"].includes(x.acao))) {
+    // Nada rasga, e só o centro que afunda cede.
+    for (let i = 1; i < 12; i++) {
+      assert.ok(rasgo(q, i / 12) < 1e-4, `passo ${q.passo}: ${rasgo(q, i / 12)}`);
+      if (!(q.passo === 6 && q.acao === "colapsar")) assert.ok(estica(q, i / 12) < 5e-3, `passo ${q.passo}: ${estica(q, i / 12)}`);
+    }
+    // O papel avança aos poucos, sem pular de um momento para o outro.
+    for (let i = 0; i < 40; i++)
+      for (const f of q.faces) for (const p of f.o) {
+        const [a, b] = [i, i + 1].map((k) => mover(q.movimentos, f.movimento, aplicar(f.m, p), k / 40));
+        assert.ok(longe(a, b) < 0.13, `passo ${q.passo}, momento ${i}: ${longe(a, b)}`);
+      }
+  }
+  const ultimo = quadros.at(-1)!;
+  const [x0, x1, y0, y1] = caixa(fim(ultimo));
+  assert.ok(Math.abs(x1 - x0 - (y1 - y0)) < 1e-4 && Math.abs(x0 + x1) < 1e-4);
+  // Virado um quarto de volta, o contorno é o mesmo.
+  const meio = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const pontos = fim(ultimo).flat().map((p) => [p[0] - meio[0], p[1] - meio[1]]);
+  const raio = (n: number) => Math.max(...pontos.map(([x, y]) => x * Math.cos(n) + y * Math.sin(n)));
+  for (let n = 0; n < 1.6; n += 0.1) for (const k of [1, 2, 3]) assert.ok(Math.abs(raio(n) - raio(n + (k * Math.PI) / 2)) < 1e-4);
+});
+
+test("colapsar camadas e desdobrar linhas avisam quando não dá", () => {
+  const base = [
+    "vincar: { levar: canto.topo, ate: canto.base, nome: a }",
+    "vincar: { levar: canto.esquerda, ate: canto.direita, nome: b }",
+  ];
+  assert.match(erro(arquivo(QUADRADO, ...base, "desdobrar: { linhas: [a] }")), /não há dobra para abrir/);
+  assert.match(erro(arquivo(QUADRADO, ...base, "desdobrar: { linhas: [c] }")), /c/);
+  assert.match(erro(arquivo(QUADRADO, ...base, "colapsar: { vales: [a], montanhas: [b], camadas: 2 de tras }")), /de tras/);
+});
