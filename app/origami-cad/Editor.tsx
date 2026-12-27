@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import Animacao from "../components/Animacao/Animacao";
 import type { Roteiro } from "../lib/dobras/roteiro";
+import Short from "./Short";
 import type { Controle } from "./Codigo";
 import type { Aviso, Resposta } from "./motor.worker";
 
@@ -14,7 +15,7 @@ const Codigo = dynamic(() => import("./Codigo"), {
   loading: () => <p className="p-4 text-[var(--muted)]">Carregando o editor…</p>,
 });
 
-export type Exemplo = { nome: string; texto: string };
+export type Exemplo = { nome: string; texto: string; titulo?: string; credito?: string };
 
 const EM_BRANCO = `papel: { proporcao: "1:1", em_cima: lado, frente: "#d6503f", verso: "#ffffff" }
 cena: { fundo: "#23303d" }
@@ -91,13 +92,22 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
     };
   }, [texto]);
 
+  // O modelo que está aberto. Depois de mexer no texto, continua o último.
+  const [aberto, setAberto] = useState("");
+  const igual = exemplos.find((e) => e.texto === texto)?.nome;
+  if (igual !== undefined && igual !== aberto) setAberto(igual);
+  const modelo = exemplos.find((e) => e.nome === aberto);
+
   const erros = avisos.filter((a) => a.nivel === "erro").length;
 
   function abrir(nome: string) {
     const novo = nome === "" ? EM_BRANCO : exemplos.find((e) => e.nome === nome)?.texto;
     if (novo === undefined) return;
     const intocado = texto === EM_BRANCO || exemplos.some((e) => e.texto === texto);
-    if (intocado || window.confirm("Trocar o texto atual? O que você escreveu será perdido.")) setTexto(novo);
+    if (intocado || window.confirm("Trocar o texto atual? O que você escreveu será perdido.")) {
+      setTexto(novo);
+      setAberto(nome);
+    }
   }
 
   function baixar() {
@@ -181,7 +191,16 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
 
       <div className="min-w-0 lg:sticky lg:top-6">
         {roteiro ? (
-          <Animacao roteiro={roteiro} pedido={pedido} aoMudarPasso={setPasso} />
+          <>
+            <Animacao roteiro={roteiro} pedido={pedido} aoMudarPasso={setPasso} />
+            <Short
+              key={aberto}
+              roteiro={roteiro}
+              modelo={{ nome: aberto || "origami", titulo: modelo?.titulo ?? "", credito: modelo?.credito ?? "" }}
+              bloqueado={calculando || erros > 0}
+              campo={CAMPO}
+            />
+          </>
         ) : (
           <div className="grid aspect-square max-h-[60svh] w-full place-items-center rounded-2xl border border-dashed border-[var(--border)] px-6 text-center text-[var(--muted)]">
             {calculando ? "Calculando…" : "A animação aparece aqui quando o texto tiver pelo menos uma dobra sem erro."}

@@ -2,43 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
-import type { Quadro, Roteiro } from "../../lib/dobras/roteiro";
+import type { Roteiro } from "../../lib/dobras/roteiro";
 import type { criarCena } from "./cena";
+import { nomeDoPasso, numeroDoPasso, titulo } from "./titulo";
 
 type Cena = ReturnType<typeof criarCena>;
-
-function titulo({ acao, tipo }: Quadro) {
-  const lado = tipo === "montanha" ? "mountain" : "valley";
-  if (acao === "vincar") return `Fold and unfold (${lado})`;
-  if (acao === "encaixar") return "Insert into pocket";
-  if (acao === "dobrar") return tipo === "montanha" ? "Mountain fold" : "Valley fold";
-  if (acao === "prega") return "Pleat fold";
-  if (acao === "virar") return "Turn the paper over";
-  if (acao === "girar") return "Rotate the model";
-  if (acao === "puxar") return "Pull out the flap";
-  if (acao === "achatar") return "Open and squash";
-  if (acao === "cortar") return "Cut along the line";
-  if (acao === "juntar") return "Place one piece on the other";
-  if (acao === "copiar") return "Make another one";
-  if (acao === "reunir") return "All the pieces, ready to assemble";
-  if (acao === "posicionar") return "Put the piece in place";
-  if (acao === "virarPeca") return "Turn one piece over";
-  if (acao === "girarPeca") return "Rotate one piece";
-  if (acao === "reversa") return "Inside reverse fold";
-  if (acao === "afundar") return "Sink fold";
-  if (acao === "colapsar") return "Collapse along the creases";
-  if (acao === "inflar") return "Blow to inflate";
-  if (acao === "marcar") return "Sharpen the creases";
-  if (acao === "desdobrar") return "Unfold";
-  if (acao === "abrir") return "Push the ends to open";
-  if (acao === "levantar") return "Raise the side and close the ends";
-  if (acao === "arredondar") return "Shape the rim into an oval";
-  if (acao === "enrolar") return "Roll the rim inwards";
-  if (acao === "armar_caixa") return "Open the box and flatten the bottom";
-  if (acao === "armar_barco") return "Pull the points apart";
-  if (acao === "desenhar") return "Draw the details";
-  return "Enlarged view";
-}
 
 const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
 const BOTAO = `grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] disabled:opacity-40 ${FOCO}`;
@@ -142,10 +110,8 @@ export default function Animacao({ roteiro, pedido, aoMudarPasso }: Props) {
   // Um roteiro novo pode ser mais curto que o anterior.
   const atual = quadros[Math.min(indice, quadros.length - 1)];
   const posicao = passos.indexOf(atual.passo);
-  // Num modelo de peças diferentes, cada parte conta os passos do 1.
   const partes = new Map(quadros.map((q) => [q.passo, q.parte]));
-  const numero = (passo: number) => passo % 100;
-  const nome = (passo: number) => (partes.get(passo) ? `${partes.get(passo)}, step ${numero(passo)}` : `Step ${numero(passo)}`);
+  const nome = (passo: number) => nomeDoPasso(passo, partes.get(passo));
 
   useEffect(() => aoMudarPasso?.(atual.passo), [atual.passo, aoMudarPasso]);
 
@@ -249,7 +215,7 @@ export default function Animacao({ roteiro, pedido, aoMudarPasso }: Props) {
                   {comeca && (
                     <span className="mr-2 rounded-full bg-[var(--surface-muted)] px-2 py-1 text-xs whitespace-nowrap">{partes.get(p)}</span>
                   )}
-                  {numero(p)}
+                  {numeroDoPasso(p)}
                 </button>
                 );
               })}

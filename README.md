@@ -99,6 +99,8 @@ Quando as peças são diferentes, como no tangram, cada uma vira uma parte da an
 
 Em `colapsar`, `parado: canto.sup_dir` escolhe a parte do papel que não se mexe. Sem ele, fica parada a parte maior.
 
+O botão "Exportar Short" do `/origami-cad` grava a animação aberta num MP4 vertical (1080×1920, 30 quadros por segundo), com uma música sorteada de `app/lib/musicas.ts`, a mesma lista da página `/music`. O vídeo é feito no navegador (`app/components/Animacao/short.ts`), quadro a quadro, sem passar pelo servidor. Funciona no Chrome e no Edge do computador.
+
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
 
 ## Learn More

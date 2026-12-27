@@ -439,13 +439,14 @@ export function criarCena(alvo: HTMLElement, roteiro: Roteiro, olhar: Olhar) {
   }
 
   return {
+    tela: desenhista.domElement,
     total,
     inicios,
     achar,
     voltar,
     desenhar,
-    ajustar() {
-      desenhista.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    ajustar(escala = Math.min(2, window.devicePixelRatio)) {
+      desenhista.setPixelRatio(escala);
       desenhista.setSize(alvo.clientWidth, alvo.clientHeight, false);
     },
     girar(dx: number, dy: number) {
