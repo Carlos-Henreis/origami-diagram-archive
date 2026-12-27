@@ -37,6 +37,8 @@ Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animaç
 
 `desdobrar: [aba_1, aba_2]` volta dobras pelo nome, da última para a primeira, e deixa os vincos marcados (`desdobrar: todas` volta tudo). Só vale para o que foi feito com `dobrar`.
 
+`desdobrar: { linhas: [deitado, pe] }` abre as dobras que estão em cima dessas linhas da folha, não importa a operação que fechou, e deixa o resto dobrado. As linhas precisam deixar o papel plano: se faltar alguma, o motor avisa.
+
 `abrir: { eixo: meio, atras: costas, quanto: 55% }` empurra as duas pontas de um modelo achatado, que abre em pé como um chapéu (`abrir.ts`). `eixo` é a linha do meio, e `atras` é uma aba das costas. Com menos de 100% o modelo termina em pé, e não dá para dobrar mais nada. Com 100% ele fecha achatado no outro sentido, vira de frente para quem olha e a dobradura continua.
 
 `armar_barco: { quanto: 80% }` é o último passo do barco de papel quadrado (`barco.ts`): puxa as pontas do losango, os lados sobem e viram o casco, e o centro da folha fica de vela. O papel não estica. Só funciona nesse losango (o centro da folha e os quatro cantos num bico, o meio das bordas no outro). Com 100% o barco termina achatado; com menos, aberto e um pouco inclinado para mostrar a vela.
@@ -54,6 +56,14 @@ Uma cesta com fundo de saco de papel sobe em etapas (`cesta.ts`). Antes, as duas
 As paredes curvas usam a mesma malha do `inflar`, e o fundo continua em faces planas no mesmo quadro.
 
 `colapsar` fecha cada vinco em todas as camadas por onde ele passou. Com muitos vincos, o movimento é exato até onde o papel rígido deixa, e no resto o papel cede um pouco e a tela avisa que é aproximado.
+
+Um item de `vales` ou `montanhas` pode ser um vinco pelo nome, um pedaço dele (`{ linha: pe, trecho: [qt, qb] }`) ou uma linha descrita (`{ por: qe x qt, angulo: 45 }`), que atravessa o modelo de ponta a ponta.
+
+Com `camadas: 2`, `colapsar` fecha só as duas camadas da frente, como numa dobra pétala. Onde elas se prendem ao resto, a dobra antiga abre sozinha se for preciso.
+
+Para afundar o centro de uma base inteira, abra a base com `desdobrar: { linhas: [...] }` e feche de novo com os vincos do anel, trocando vale por montanha do anel para dentro. O lado de fora fecha exato, e o papel do meio embarriga para entrar, então é aproximado.
+
+Num `trecho`, uma porcentagem conta do comprimento da dobra, da esquerda para a direita (ou de cima para baixo): `trecho: [42%, 58%]` marca só o meio.
 
 `inflar` sopra a bolsa de ar do modelo (`soprar.ts`). O motor acha a bolsa pelas dobras: em `parados` vão as abas que ficam presas, e `quanto` diz até onde encher. Depois do sopro o papel é curvo, e só dá para `marcar` (afundar os vales e levantar as montanhas), `virar` e `girar`.
 

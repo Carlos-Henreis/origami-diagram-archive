@@ -5,7 +5,7 @@ import { armarCaixa } from "./caixa";
 import { arredondar, enrolar, levantar, montarCesta, type Cesta, type Passo } from "./cesta";
 import { acompanhar, desdobrar, type Volta } from "./desdobrar";
 import { assentarCamadas } from "./assentar";
-import { colapsar, type Vinco } from "./colapsar";
+import { colapsar, reabrir, type Vinco } from "./colapsar";
 import { achatar, puxar } from "./compostas";
 import { lerAnimacao } from "./leitor";
 import { Lugares, contorno, type Lugar } from "./lugares";
@@ -423,7 +423,14 @@ class Montador {
 
   // Deixa só o trecho do vinco entre as duas referências.
   private limites(reta: Reta, trecho: unknown[]): P {
+    // Em porcentagem, conta do comprimento da reta de uma beirada do modelo à outra.
+    const inteira = (): Segmento => {
+      const t = this.aqui.flatMap((f) => dividir(f, reta)).flatMap((f) => (f && trechoNaReta(f, reta)) || []);
+      if (!t.length) throw new ErroDobra("a dobra não passa pelo papel");
+      return [soma(reta.p, reta.d, Math.min(...t)), soma(reta.p, reta.d, Math.max(...t))];
+    };
     const t = trecho.map((v) => {
+      if (/^\d+(\.\d+)?%$/.test(String(v))) return aoLongo(reta, this.lugares.pontoEm(inteira(), v));
       const l = this.lugares.achar(v, this.aqui);
       const p = "ponto" in l ? l.ponto : cruzamento(reta, retaPor(...l.linha));
       if (!p) throw new ErroDobra(`em "trecho", "${v}" não cruza a dobra`);
@@ -573,8 +580,17 @@ class Montador {
     }
   }
 
+  // Abre as dobras em cima de algumas linhas da folha. O resto continua dobrado.
+  private reabrir(linhas: unknown[]) {
+    const r = reabrir(this.faces, linhas.flatMap((l) => this.lugares.trechos(String(l))));
+    this.quadro("desdobrar", r.faces, { movimentos: r.movimentos, aproximado: !r.exato || undefined });
+    this.voltas.push({ nomes: [], operacao: "desdobrar", antes: [], z: 1 });
+    this.parar(r.faces);
+  }
+
   // Volta dobras, da última para a primeira. Os vincos continuam marcados.
   private desdobrar(campos: unknown) {
+    if (typeof campos === "object" && campos !== null && !Array.isArray(campos)) return this.reabrir((campos as Mapa).linhas as unknown[]);
     const nomes = campos === "todas" ? null : new Set((campos as unknown[]).map(String));
     for (const n of nomes ?? []) if (!this.faces.some((f) => f.abas.includes(n))) throw new ErroDobra(`não há uma dobra "${n}" para desdobrar`);
     const quantas = nomes ? this.voltas.filter((v) => v.nomes.some((n) => nomes.has(n))).length : this.voltas.length;
@@ -749,6 +765,10 @@ class Montador {
     const vincos = (["vales", "montanhas"] as const).flatMap((campo) =>
       (campos[campo] as unknown[]).flatMap((v): Vinco[] => {
         const tipo = campo === "vales" ? "vale" : "montanha";
+        if (typeof v === "object" && v !== null && !("linha" in v)) {
+          const { p, d } = this.linhaDescrita(v);
+          return [{ trecho: [soma(p, d, -9), soma(p, d, 9)], tipo }];
+        }
         const { linha, trecho } = (typeof v === "object" ? v : { linha: v }) as { linha: string; trecho?: unknown[] };
         // Um vinco com várias retas fecha em todas elas.
         if (!trecho && /^\w+$/.test(linha)) return this.lugares.linhas(linha, this.faces).map((s) => ({ trecho: s, tipo }));
@@ -761,7 +781,8 @@ class Montador {
         return [{ trecho: s, tipo }];
       })
     );
-    const r = colapsar(this.faces, vincos);
+    const camadas = campos.camadas === undefined || campos.camadas === "todas" ? undefined : Number(campos.camadas);
+    const r = colapsar(this.faces, vincos, camadas);
     this.quadro("colapsar", r.faces, { movimentos: r.movimentos, aproximado: !r.exato || undefined });
     this.vincos.push(...r.naFolha);
     this.parar(r.faces);

@@ -1,4 +1,4 @@
-import { ErroDobra, dividir, lugar, numerar, trechoNaReta, vizinhas, type Face } from "./papel";
+import { ErroDobra, dividir, fronteira, lugar, numerar, trechoNaReta, vizinhas, type Face } from "./papel";
 import {
   EPS,
   IDENTIDADE,
@@ -11,6 +11,7 @@ import {
   inversa,
   lado,
   mesmaMatriz,
+  mesmaReta,
   retaPor,
   sobrepoe,
   soma,
@@ -24,47 +25,107 @@ import type { Movimento } from "./roteiro";
 // três perguntas são respondidas em ordem: onde cada bloco termina, em que
 // camada fica, e por onde passa no caminho.
 
-export type Vinco = { trecho: Segmento; tipo: "vale" | "montanha" };
+// "camada" limita o vinco a uma camada só, contando da frente.
+export type Vinco = { trecho: Segmento; tipo: "vale" | "montanha"; camada?: number };
 
 // "lado" diz de que lado do vinco está "b": 1 à esquerda, -1 à direita.
-type Junta = { id: number; a: number; b: number; vinco: number; lado: 1 | -1 };
+// "abre" é uma dobra que já existia e fica reta.
+type Junta = { id: number; a: number; b: number; vinco: number; lado: 1 | -1; tipo: Vinco["tipo"]; abre: boolean };
 // Transformação no espaço: três linhas de [x, y, z, deslocamento].
 type M3 = number[];
 
 const QUADROS = 40;
 
-export function colapsar(faces: Face[], vincos: Vinco[]) {
-  const retas = vincos.map(({ trecho }) => {
+// Fecha só as "camadas" da frente. Nas beiradas em que elas se prendem ao resto,
+// em cima de um dos vincos, uma dobra antiga pode abrir ou o papel reto pode
+// dobrar. Quais delas mexem sai por tentativa, começando pelas menores mudanças.
+export function colapsar(faces: Face[], vincos: Vinco[], camadas?: number) {
+  const beiradas = new Map<string, boolean>();
+  let motivo: unknown;
+  try {
+    return fechar(faces, vincos, camadas, new Map(), beiradas);
+  } catch (e) {
+    if (camadas === undefined || !beiradas.size) throw e;
+    motivo = e;
+  }
+  let opcoes: Escolhas[] = [new Map()];
+  for (const [onde, dobrada] of [...beiradas].slice(0, 8)) {
+    const jeitos: Jeito[] = dobrada ? ["abre"] : ["vale", "montanha"];
+    opcoes = opcoes.flatMap((o) => [o, ...jeitos.map((j) => new Map([...o, [onde, j]]))]);
+  }
+  opcoes.sort((a, b) => a.size - b.size);
+  for (const o of opcoes.slice(1)) {
+    try {
+      return fechar(faces, vincos, camadas, o, new Map());
+    } catch (e) {
+      if (!(e instanceof ErroDobra)) throw e;
+    }
+  }
+  throw motivo;
+}
+
+type Jeito = "abre" | Vinco["tipo"];
+type Escolhas = Map<string, Jeito>;
+
+// Em que camada cada face está, contando da frente e só onde há papel em cima.
+function profundidades(faces: Face[]): Map<Face, number> {
+  const funda = new Map<Face, number>();
+  for (const f of [...faces].sort((a, b) => b.camada - a.camada)) {
+    const acima = [...funda].filter(([g]) => g.camada > f.camada && sobrepoe(lugar(f), lugar(g))).map(([, n]) => n);
+    funda.set(f, 1 + Math.max(0, ...acima));
+  }
+  return funda;
+}
+
+function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, escolhas: Escolhas, beiradas: Map<string, boolean>) {
+  const retas = vincos.map(({ trecho, camada }) => {
     const reta = retaPor(...trecho);
-    return { reta, fim: aoLongo(reta, trecho[1]) };
+    return { reta, fim: aoLongo(reta, trecho[1]), camada };
   });
+  const porCamada = camadas !== undefined || vincos.some((v) => v.camada !== undefined);
+  const funda = porCamada ? profundidades(faces) : new Map<Face, number>();
+  const entra = (f: Face) => camadas === undefined || funda.get(f)! <= camadas;
 
   // Corta as faces nas retas dos vincos que passam por elas.
   let pecas = faces;
-  retas.forEach(({ reta, fim }) => {
+  retas.forEach(({ reta, fim, camada }) => {
     pecas = pecas.flatMap((f) => {
+      if (!entra(f) || (camada !== undefined && funda.get(f) !== camada)) return [f];
       const [esq, dir] = dividir(f, reta);
       if (!esq || !dir) return [f];
       const t = trechoNaReta(esq, reta);
-      return t && Math.min(t[1], fim) - Math.max(t[0], 0) > EPS * 100 ? [esq, dir] : [f];
+      if (!t || Math.min(t[1], fim) - Math.max(t[0], 0) <= EPS * 100) return [f];
+      if (porCamada) for (const x of [esq, dir]) funda.set(x, funda.get(f)!);
+      return [esq, dir];
     });
   });
 
   // Onde duas peças se encontram: num vinco que fecha agora, ou coladas.
   const centro = (f: Face, reta: Reta) => lugar(f).reduce((s, p) => s + distancia(reta, p), 0);
-  const vincoEntre = (a: Face, b: Face) =>
-    retas.findIndex(({ reta, fim }) => {
+  const vincoEntre = (a: Face, b: Face) => {
+    // Retas uma com a outra, ficam uma de cada lado do vinco. Dobradas, do mesmo.
+    const retos = mesmaMatriz(a.m, b.m);
+    if (!retos && !porCamada) return -1;
+    return retas.findIndex(({ reta, fim, camada }) => {
+      if (camada !== undefined && funda.get(a) !== camada && funda.get(b) !== camada) return false;
       const [ta, tb] = [trechoNaReta(a, reta), trechoNaReta(b, reta)];
-      if (!ta || !tb || !mesmaMatriz(a.m, b.m)) return false;
-      return (
-        centro(a, reta) * centro(b, reta) < 0 &&
-        Math.min(ta[1], tb[1], fim) - Math.max(ta[0], tb[0], 0) > EPS * 100
-      );
+      if (!ta || !tb) return false;
+      return centro(a, reta) * centro(b, reta) < 0 === retos && Math.min(ta[1], tb[1], fim) - Math.max(ta[0], tb[0], 0) > EPS * 100;
     });
-  const contatos: { a: number; b: number; vinco: number }[] = [];
+  };
+  const contatos: { a: number; b: number; vinco: number; jeito?: Jeito }[] = [];
   pecas.forEach((a, i) =>
     pecas.slice(i + 1).forEach((b, k) => {
-      if (vizinhas(a, b)) contatos.push({ a: i, b: i + 1 + k, vinco: vincoEntre(a, b) });
+      if (!vizinhas(a, b)) return;
+      const contato = { a: i, b: i + 1 + k };
+      const vinco = entra(a) || entra(b) ? vincoEntre(a, b) : -1;
+      const retos = mesmaMatriz(a.m, b.m);
+      if (vinco >= 0 && (!retos || entra(a) !== entra(b))) {
+        const onde = `${i} ${i + 1 + k}`;
+        if (camadas !== undefined && entra(a) !== entra(b)) beiradas.set(onde, !retos);
+        const jeito = escolhas.get(onde);
+        contatos.push(jeito ? { ...contato, vinco, jeito } : { ...contato, vinco: -1 });
+      } else contatos.push({ ...contato, vinco });
     })
   );
 
@@ -83,7 +144,11 @@ export function colapsar(faces: Face[], vincos: Vinco[]) {
     if (a === b) throw new ErroDobra("os vincos não separam o papel. Falta fechar algum deles");
     if (!juntas.some((j) => j.vinco === c.vinco && ((j.a === a && j.b === b) || (j.a === b && j.b === a)))) {
       const lado = centro(pecas[c.b], retas[c.vinco].reta) > 0 ? 1 : -1;
-      juntas.push({ id: juntas.length, a, b, vinco: c.vinco, lado });
+      const abre = c.jeito === "abre";
+      // Quem está por cima abre pela frente, e quem está por baixo, por trás.
+      const porCima = pecas[c.b].camada > pecas[c.a].camada;
+      const tipo = abre ? (porCima ? "vale" : "montanha") : ((c.jeito as Vinco["tipo"] | undefined) ?? vincos[c.vinco].tipo);
+      juntas.push({ id: juntas.length, a, b, vinco: c.vinco, lado, tipo, abre });
     }
   }
   if (!juntas.length) throw new ErroDobra("os vincos não passam pelo papel");
@@ -92,30 +157,12 @@ export function colapsar(faces: Face[], vincos: Vinco[]) {
   const tamanhos = blocos.map((b) => b.reduce((s, f) => s + Math.abs(area(f.o)), 0));
   const parado = tamanhos.indexOf(Math.max(...tamanhos));
 
-  // Caminho do bloco parado até cada um dos outros.
-  const arvore: Junta[] = [];
-  const vistos = new Set([parado]);
-  for (let achou = true; achou; ) {
-    achou = false;
-    for (const j of juntas) {
-      if (vistos.has(j.a) === vistos.has(j.b)) continue;
-      const ida = vistos.has(j.a);
-      arvore.push(ida ? j : { ...j, a: j.b, b: j.a, lado: -j.lado as 1 | -1 });
-      vistos.add(ida ? j.b : j.a);
-      achou = true;
-    }
-  }
-
   // ---------- onde termina ----------
-  const finais: Matriz[] = blocos.map(() => IDENTIDADE);
-  for (const j of arvore) finais[j.b] = compor(finais[j.a], espelho(retas[j.vinco].reta));
-  for (const j of juntas) {
-    if (!mesmaMatriz(finais[j.b], compor(finais[j.a], espelho(retas[j.vinco].reta)))) {
-      throw new ErroDobra("esses vincos não fecham planos. Confira se falta algum, ou se um trecho está errado");
-    }
-  }
+  const arvore = percorrer(juntas, parado);
+  const finais = destinos(blocos.length, juntas, arvore, retas);
+  if (!finais) throw new ErroDobra("esses vincos não fecham planos. Confira se falta algum, ou se um trecho está errado");
 
-  const ordem = empilhar(blocos, finais, juntas, retas, vincos);
+  const ordem = empilhar(blocos, finais, juntas.filter((j) => !j.abre), retas);
 
   // ---------- camadas ----------
   const novas: Face[][] = blocos.map((b, i) =>
@@ -149,7 +196,7 @@ export function colapsar(faces: Face[], vincos: Vinco[]) {
       a
     )
   );
-  const { chaves, exato } = caminho(blocos.length, juntas, arvore, retas, vincos, junto);
+  const { chaves, exato } = centroAfundado(blocos, juntas, parado, retas) ?? caminho(blocos.length, juntas, arvore, retas, junto);
   const movimentos: Movimento[] = chaves.map((m) => ({ tipo: "chaves", chaves: m }));
 
   const naFolha: Segmento[] = [];
@@ -165,13 +212,112 @@ export function colapsar(faces: Face[], vincos: Vinco[]) {
   return { faces: numerar(novas.flat()), movimentos, naFolha, exato };
 }
 
+// Caminho do bloco parado até cada um dos outros.
+function percorrer(juntas: Junta[], parado: number): Junta[] {
+  const arvore: Junta[] = [];
+  const vistos = new Set([parado]);
+  for (let achou = true; achou; ) {
+    achou = false;
+    for (const j of juntas) {
+      if (vistos.has(j.a) === vistos.has(j.b)) continue;
+      const ida = vistos.has(j.a);
+      arvore.push(ida ? j : { ...j, a: j.b, b: j.a, lado: -j.lado as 1 | -1 });
+      vistos.add(ida ? j.b : j.a);
+      achou = true;
+    }
+  }
+  return arvore;
+}
+
+// Onde cada bloco termina, ou nada se eles não se encontram no plano.
+function destinos(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Reta }[]): Matriz[] | null {
+  const finais: Matriz[] = Array.from({ length: n }, () => IDENTIDADE);
+  for (const j of arvore) finais[j.b] = compor(finais[j.a], espelho(retas[j.vinco].reta));
+  const certo = juntas.every((j) => mesmaMatriz(finais[j.b], compor(finais[j.a], espelho(retas[j.vinco].reta))));
+  return certo ? finais : null;
+}
+
+// Abre as dobras que estão em cima destas linhas da folha, e deixa as outras
+// como estão. É o "colapsar" ao contrário: a conta parte do papel aberto, fecha
+// até a forma de agora, e a animação passa de trás para a frente.
+export function reabrir(faces: Face[], linhas: Segmento[]) {
+  const naLinha = (s: Segmento) =>
+    linhas.some((l) => {
+      const reta = retaPor(...l);
+      const t = s.map((p) => aoLongo(reta, p));
+      return s.every((p) => Math.abs(distancia(reta, p)) < EPS * 100) && Math.min(...t) > -EPS * 100 && Math.max(...t) < aoLongo(reta, l[1]) + EPS * 100;
+    });
+  const contatos = faces.flatMap((a, i) =>
+    faces.slice(i + 1).flatMap((b, k) => {
+      const s = fronteira(a, b);
+      return s ? [{ a: i, b: i + 1 + k, s, abre: !mesmaMatriz(a.m, b.m) && naLinha(s) }] : [];
+    })
+  );
+  const bloco = faces.map((_, i) => i);
+  const raiz = (i: number): number => (bloco[i] === i ? i : (bloco[i] = raiz(bloco[i])));
+  for (const c of contatos) if (!c.abre) bloco[raiz(c.a)] = raiz(c.b);
+  const nomes = [...new Set(faces.map((_, i) => raiz(i)))];
+  const de = faces.map((_, i) => nomes.indexOf(raiz(i)));
+  const abrem = contatos.filter((c) => c.abre && de[c.a] !== de[c.b]);
+  if (!abrem.length) throw new ErroDobra("não há dobra para abrir nessas linhas");
+
+  // O bloco maior fica parado. Entre iguais, um que deixe o centro da folha à
+  // vista e, depois, um que deixe a frente do papel virada para quem olha.
+  const meioDaFolha = (f: Face) => f.o.reduce((m, p) => Math.min(m, Math.hypot(...p)), Infinity) < EPS * 10;
+  const peso = nomes.map((_, b) => {
+    const daqui = faces.filter((_, i) => de[i] === b);
+    const tamanho = Math.round(daqui.reduce((s, f) => s + Math.abs(area(f.o)), 0) * 1e6);
+    const centro = daqui.find(meioDaFolha);
+    const aVista = centro && daqui.every((f) => f.camada <= centro.camada || !sobrepoe(lugar(f), lugar(centro))) ? 1 : 0;
+    return [tamanho, aVista, centro && lado(centro.m) > 0 ? 1 : 0, Math.max(...daqui.map((f) => f.camada))];
+  });
+  const maior = (x: number[], y: number[]) => (x.find((v, i) => v !== y[i]) ?? 0) > (y.find((v, i) => v !== x[i]) ?? 0);
+  const parado = peso.reduce((m, p, b) => (maior(p, peso[m]) ? b : m), 0);
+
+  // Primeiro, onde cada bloco fica com o papel aberto.
+  const agora = abrem.map((c, i) => ({ reta: retaPor(...(c.s.map((p) => aplicar(faces[c.a].m, p)) as Segmento)), i }));
+  const soltas = abrem.map((c, i): Junta => ({ id: i, a: de[c.a], b: de[c.b], vinco: i, lado: 1, tipo: "vale", abre: true }));
+  const abertos = destinos(nomes.length, soltas, percorrer(soltas, parado), agora);
+  if (!abertos) throw new ErroDobra("abrir só essas linhas não deixa o papel plano. Confira se falta alguma");
+  const abertas = faces.map((f, i): Face => ({ ...f, m: compor(abertos[de[i]], f.m), camada: f.camada * lado(abertos[de[i]]) }));
+  if (abertas.some((f, i) => abertas.some((g, k) => k > i && de[i] !== de[k] && sobrepoe(lugar(f), lugar(g))))) {
+    throw new ErroDobra("com essas linhas abertas o papel ainda fica em cima dele mesmo. Abra mais alguma dobra");
+  }
+
+  // Depois, o caminho de lá até a forma de agora.
+  const juntas: Junta[] = [];
+  const retas: { reta: Reta; fim: number }[] = [];
+  for (const c of abrem) {
+    const [a, b] = [de[c.a], de[c.b]];
+    const trecho = c.s.map((p) => aplicar(abertas[c.a].m, p)) as Segmento;
+    const reta = retaPor(...trecho);
+    const igual = juntas.find((j) => ((j.a === a && j.b === b) || (j.a === b && j.b === a)) && mesmaReta(retas[j.vinco].reta, reta));
+    if (igual) continue;
+    const esquerda = lugar(abertas[c.b]).reduce((s, p) => s + distancia(reta, p), 0) > 0;
+    const porCima = faces[c.b].camada > faces[c.a].camada;
+    const tipo = porCima === lado(abertos[a]) > 0 ? "vale" : "montanha";
+    juntas.push({ id: juntas.length, a, b, vinco: retas.length, lado: esquerda ? 1 : -1, tipo, abre: false });
+    retas.push({ reta, fim: aoLongo(reta, trecho[1]) });
+  }
+  const { chaves, exato } = caminho(nomes.length, juntas, percorrer(juntas, parado), retas, nomes.map((_, b) => b));
+  const movimentos: Movimento[] = chaves.map((l, b) => {
+    const [a1, a2, b1, b2, c1, c2] = abertos[b];
+    const volta: M3 = [a1, b1, 0, c1, a2, b2, 0, c2, 0, 0, lado(abertos[b]), 0];
+    return { tipo: "chaves", chaves: [...l].reverse().map((m) => compor3(m, volta).map((v) => Math.round(v * 1e6) / 1e6)) };
+  });
+  return {
+    faces: numerar(abertas.map((f, i): Face => ({ ...f, inicio: { m: faces[i].m, camada: faces[i].camada }, movimento: de[i] === parado ? undefined : de[i] }))),
+    movimentos,
+    exato,
+  };
+}
+
 // Acha uma ordem para os blocos em que o papel não atravessa a si mesmo.
 function empilhar(
   blocos: Face[][],
   finais: Matriz[],
   juntas: Junta[],
-  retas: { reta: Reta; fim: number }[],
-  vincos: Vinco[]
+  retas: { reta: Reta; fim: number }[]
 ): number[] {
   const formas = blocos.map((b, i) => b.map((f) => lugar(f).map((p) => aplicar(finais[i], p))));
   const cruza = (b: number, s: Segmento) => {
@@ -190,8 +336,8 @@ function empilhar(
   };
 
   // Vale: o vizinho de um bloco com a frente para cima fica por cima dele.
-  const acima: [number, number][] = juntas.map(({ a, b, vinco }) =>
-    (vincos[vinco].tipo === "vale") === lado(finais[a]) > 0 ? [b, a] : [a, b]
+  const acima: [number, number][] = juntas.map(({ a, b, tipo }) =>
+    (tipo === "vale") === lado(finais[a]) > 0 ? [b, a] : [a, b]
   );
   // Duas folhas uma sobre a outra, que vão juntas para o mesmo lugar, não trocam de ordem.
   blocos.forEach((x, a) => {
@@ -351,10 +497,91 @@ function emendar3(t: M3[], juntas: Junta[], retas: { reta: Reta; fim: number }[]
   return atual;
 }
 
+// Um centro que afunda, cercado por um anel de vincos. O papel rígido não faz
+// esse caminho: do lado de fora ele fecha como se não houvesse o anel, e o
+// centro entra como o reflexo dele, com o papel do meio cedendo um pouco.
+function centroAfundado(blocos: Face[][], juntas: Junta[], parado: number, retas: { reta: Reta; fim: number }[]) {
+  const pontas = (j: Junta) => [retas[j.vinco].reta.p, soma(retas[j.vinco].reta.p, retas[j.vinco].reta.d, retas[j.vinco].fim)];
+  const perto = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < EPS * 100;
+
+  // Dentro ficam os triângulos que se encontram todos num mesmo ponto.
+  const cantos = blocos.map((b) => b.flatMap(lugar));
+  const centro = cantos.flat().find((p) => {
+    const aqui = blocos.map((_, b) => b).filter((b) => cantos[b].some((q) => perto(p, q)));
+    return aqui.length > 3 && !aqui.includes(parado) && aqui.length * 2 === blocos.length;
+  });
+  if (!centro) return null;
+  const dentro = blocos.map((_, b) => cantos[b].some((q) => perto(centro, q)));
+  const anel = juntas.filter((j) => dentro[j.a] !== dentro[j.b]);
+  const par = blocos.map((_, b) => anel.filter((j) => j.a === b || j.b === b).map((j) => ({ j, b: j.a === b ? j.b : j.a })));
+  if (par.some((x) => x.length !== 1)) return null;
+  const fora = juntas.filter((j) => !dentro[j.a] && !dentro[j.b]);
+  const continua = juntas.every(
+    (j) =>
+      !dentro[j.a] ||
+      !dentro[j.b] ||
+      fora.some((k) => k.tipo !== j.tipo && [k.a, k.b].every((x) => [par[j.a][0].b, par[j.b][0].b].includes(x)) && mesmaReta(retas[k.vinco].reta, retas[j.vinco].reta))
+  );
+  if (!continua) return null;
+
+  const deFora = blocos.map((_, b) => b).filter((b) => !dentro[b]);
+  const nome = (b: number) => deFora.indexOf(b);
+  const simples = fora.map((j, id) => ({ ...j, id, a: nome(j.a), b: nome(j.b) }));
+  const base = caminho(deFora.length, simples, percorrer(simples, nome(parado)), retas, deFora.map((_, b) => b));
+  if (!base.exato) return null;
+
+  // As pontas do anel mais longe do centro, em volta dele, formam o espelho.
+  const bordas = blocos
+    .flatMap((_, b) => (dentro[b] ? pontas(par[b][0].j).map((p) => ({ b: nome(par[b][0].b), p, longe: Math.hypot(p[0] - centro[0], p[1] - centro[1]) })) : []))
+    .filter((x, i, l) => l.findIndex((y) => perto(x.p, y.p)) === i);
+  const raio = Math.max(...bordas.map((x) => x.longe));
+  const volta = (p: number[]) => Math.atan2(p[1] - centro[1], p[0] - centro[0]);
+  const espelhos = bordas.filter((x) => x.longe > raio - EPS * 100).sort((x, y) => volta(x.p) - volta(y.p));
+  if (espelhos.length < 3) return null;
+  const doCentro = nome(parado);
+  const chaves: M3[][] = blocos.map((_, b) => (dentro[b] ? [] : base.chaves[nome(b)]));
+  for (let k = 0; k <= QUADROS; k++) {
+    const em = espelhos.map((x) => levar3(base.chaves[x.b][k], [...x.p, 0]));
+    const meio = [0, 1, 2].map((i) => em.reduce((s, v) => s + v[i], 0) / em.length);
+    const normal = [0, 0, 0];
+    em.forEach((v, i) => {
+      const [x, y] = [v, em[(i + 1) % em.length]].map((q) => q.map((n, m) => n - meio[m]));
+      [0, 1, 2].forEach((m) => (normal[m] += x[(m + 1) % 3] * y[(m + 2) % 3] - x[(m + 2) % 3] * y[(m + 1) % 3]));
+    });
+    const tamanhoN = Math.hypot(...normal);
+    const alto = levar3(base.chaves[doCentro][k], [...centro, 0]);
+    // Fechado, as pontas ficam em linha, e o espelho é a própria linha.
+    const eixo = em.map((v) => v.map((x, i) => x - em[0][i])).reduce((m, v) => (Math.hypot(...v) > Math.hypot(...m) ? v : m));
+    const ao = alto.map((x, i) => x - meio[i]);
+    const desce = (v: number[], w: number[]) => v.reduce((s, x, i) => s + x * w[i], 0) / v.reduce((s, x) => s + x * x, 0);
+    const onde =
+      tamanhoN > 1e-6
+        ? alto.map((x, i) => x - 2 * desce(normal, ao) * normal[i])
+        : alto.map((x, i) => x - 2 * (ao[i] - desce(eixo, ao) * eixo[i]));
+    blocos.forEach((_, b) => {
+      if (!dentro[b]) return;
+      const [p, q] = pontas(par[b][0].j);
+      const m = base.chaves[nome(par[b][0].b)][k];
+      const [c, u, v] = [onde, levar3(m, [...p, 0]), levar3(m, [...q, 0])];
+      const [e, f] = [u.map((x, i) => x - c[i]), v.map((x, i) => x - c[i])];
+      const [x1, y1, x2, y2] = [p[0] - centro[0], p[1] - centro[1], q[0] - centro[0], q[1] - centro[1]];
+      const det = x1 * y2 - x2 * y1;
+      const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+      const tamanho = Math.hypot(...n) * Math.sign(det);
+      const linha = [0, 1, 2].map((i) => {
+        const [mx, my] = [(e[i] * y2 - f[i] * y1) / det, (f[i] * x1 - e[i] * x2) / det];
+        return [mx, my, n[i] / tamanho, c[i] - mx * centro[0] - my * centro[1]];
+      });
+      chaves[b][k] = linha.flat().map((v) => Math.round(v * 1e6) / 1e6);
+    });
+  }
+  return { chaves, exato: false };
+}
+
 // Em cada momento, acha os ângulos dos vincos que mantêm todas as faces rígidas
 // e juntas. Parte do meio do movimento, porque aberto e fechado são pontos em
 // que a conta trava.
-function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Reta; fim: number }[], vincos: Vinco[], junto: number[]) {
+function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Reta; fim: number }[], junto: number[]) {
   const livres = juntas.filter((j) => !arvore.some((x) => x.id === j.id));
 
   // Vale positivo: o bloco que gira vem para a frente.
@@ -377,7 +604,7 @@ function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Ret
     });
   };
 
-  const alvo = juntas.map((j) => (vincos[j.vinco].tipo === "vale" ? Math.PI : -Math.PI));
+  const alvo = juntas.map((j) => (j.tipo === "vale" ? Math.PI : -Math.PI));
 
   // Com muitos vincos, a mesma conta sai pelo lado dos ângulos, que é bem menor.
   // Um vinco só mexe nos blocos que vêm depois dele no caminho.
@@ -440,13 +667,19 @@ function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Ret
     return resolver(jtj, jac.map((c, k) => -c.reduce((s, v, i) => s + v * r[i], 0) - guia[k] * falta * forca - (perto ? cede * (angulos[k] - perto.chute[k]) : 0)));
   };
 
+  let muitos = juntas.length > 20;
   const projetar = (chute: number[], avanco: number, cede = 0) => {
     let angulos = chute;
+    let antes = Infinity;
     for (let volta = 0; volta < 200; volta++) {
       const r = sobra(angulos);
-      if (Math.hypot(...r) < 1e-9) break;
+      const erro = Math.hypot(...r);
+      if (erro < 1e-9) break;
+      // Já está certo e parou de melhorar: insistir só gasta tempo.
+      if (erro < 3e-6 && erro > antes * 0.98) break;
+      antes = erro;
       const h = 1e-6;
-      if (angulos.length > 20) {
+      if (muitos) {
         const passo = passoGrande(angulos, r, avanco, cede ? { chute, peso: cede } : undefined);
         const calma = Math.min(1, 0.1 / Math.max(...passo.map(Math.abs)));
         angulos = angulos.map((v, i) => v + passo[i] * calma);
@@ -478,7 +711,14 @@ function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Ret
   lista[0] = alvo.map(() => 0);
   lista[QUADROS] = alvo;
   let firme = 0;
-  if (juntas.length > 20) {
+  if (!muitos) {
+    guardar(meio, alvo.map((v) => v / 2));
+    for (let k = meio + 1; k < QUADROS; k++) guardar(k, lista[k - 1].map((v, i) => v + (alvo[i] - v) / (QUADROS - k + 1)));
+    for (let k = meio - 1; k > 0; k--) guardar(k, lista[k + 1].map((v) => (v * k) / (k + 1)));
+    // Se o papel pulou de um momento para o outro, vale a conta que controla o avanço.
+    muitos = lista.some((l, k) => k > 0 && l.some((v, i) => Math.abs(v - lista[k - 1][i]) > 1.5));
+  }
+  if (muitos) {
     // Do fechado para o aberto, com o papel rígido, até onde os ângulos deixam.
     for (firme = QUADROS; firme > 1; firme--) {
       const k = firme - 1;
@@ -489,11 +729,7 @@ function caminho(n: number, juntas: Junta[], arvore: Junta[], retas: { reta: Ret
     }
     // Daí até a folha aberta o papel cede um pouco, como na mão.
     for (let k = firme - 1; k > 0; k--) lista[k] = projetar(lista[firme].map((v) => (v * k) / firme), k / QUADROS, 1e-3).angulos;
-    if (firme > 1) pior = 1;
-  } else {
-    guardar(meio, alvo.map((v) => v / 2));
-    for (let k = meio + 1; k < QUADROS; k++) guardar(k, lista[k - 1].map((v, i) => v + (alvo[i] - v) / (QUADROS - k + 1)));
-    for (let k = meio - 1; k > 0; k--) guardar(k, lista[k + 1].map((v) => (v * k) / (k + 1)));
+    pior = firme > 1 ? 1 : 0;
   }
 
   const quadros = lista.map((l, k) => (k > 0 && k < firme ? emendar3(transformar(l), juntas.filter((j) => junto[j.a] === j.a && junto[j.b] === j.b), retas).map((_, b, t) => t[junto[b]]) : transformar(l)));

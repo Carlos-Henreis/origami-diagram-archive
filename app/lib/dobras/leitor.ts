@@ -253,7 +253,10 @@ class Leitor {
       return { operacao, campos, linha: this.linhaDe(aqui) };
     }
     if (operacao === "desdobrar") {
-      if (campos !== "todas") {
+      if (ehMapa(campos)) {
+        this.campos(campos, ["linhas"], aqui);
+        this.exigir(campos, "linhas", aqui, (v, c) => this.lista(v, c, (item, onde) => this.referencia(item, onde, "linha")));
+      } else if (campos !== "todas") {
         this.lista(campos, aqui, (v, c) => {
           if (typeof v !== "string") this.erro(c, 'em "desdobrar" vão os nomes das dobras, como [aba_1, aba_2]');
         });
@@ -328,6 +331,8 @@ class Leitor {
       for (const campo of ["vales", "montanhas"]) {
         this.exigir(campos, campo, aqui, (v, c) => this.lista(v, c, (item, onde) => {
           if (!ehMapa(item)) return this.referencia(item, onde, "linha");
+          // Uma linha descrita, como em "dobrar", atravessa o modelo de ponta a ponta.
+          if (item.por !== undefined || item.em !== undefined || item.paralela !== undefined) return this.linha(item, onde);
           this.campos(item, ["linha", "trecho"], onde);
           this.exigir(item, "linha", onde, (l, cl) => this.referencia(l, cl, "linha"));
           this.exigir(item, "trecho", onde, (t, ct) => this.par(t, ct));
@@ -540,7 +545,8 @@ class Leitor {
       this.erro(caminho, "aqui precisam ser duas referências, como [A, B]");
       return;
     }
-    valor.forEach((v, i) => this.referencia(v, [...caminho, i], esperado));
+    // Num trecho cabe também uma porcentagem do comprimento da dobra.
+    valor.forEach((v, i) => (!esperado && lerPorcentagem(v) !== null ? undefined : this.referencia(v, [...caminho, i], esperado)));
   }
 
   private lista(

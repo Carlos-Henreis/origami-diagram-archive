@@ -1,0 +1,174 @@
+# Trevo de quatro folhas. "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#8cc152", verso: "#f7faf0" }
+cena: { fundo: "#26323b" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.base, ate: borda.topo, nome: deitado }
+      - vincar: { levar: borda.esquerda, ate: borda.direita, nome: pe }
+  - n: 2
+    fazer:
+      - vincar: { levar: borda.topo, ate: deitado, nome: qt }
+      - vincar: { levar: borda.base, ate: deitado, nome: qb }
+      - vincar: { levar: borda.esquerda, ate: pe, nome: qe }
+      - vincar: { levar: borda.direita, ate: pe, nome: qd }
+      - virar: horizontal
+  - n: 3
+    fazer:
+      - vincar: { levar: canto.sup_dir, ate: canto.inf_esq, nome: diag1 }
+      - vincar: { levar: canto.sup_esq, ate: canto.inf_dir, nome: diag2 }
+  - n: 4
+    fazer:
+      - vincar: { levar: canto.sup_dir, ate: qe x qb, nome: s1 }
+      - vincar: { levar: canto.sup_esq, ate: qd x qb, nome: s2 }
+      - vincar: { levar: canto.inf_esq, ate: qd x qt, nome: s3 }
+      - vincar: { levar: canto.inf_dir, ate: qe x qt, nome: s4 }
+      - virar: horizontal
+      - girar: { angulo: 315 }
+  - n: 5
+    fazer:
+      - colapsar: { vales: [deitado, pe], montanhas: [diag1] }
+  - n: 6
+    texto: Sink fold. Open the base, push the center in and close it again.
+    fazer:
+      - desdobrar: { linhas: [deitado, pe, diag1, diag2] }
+      - colapsar:
+          vales:
+            - { linha: deitado, trecho: [borda.esquerda, qe] }
+            - { linha: deitado, trecho: [qd, borda.direita] }
+            - { linha: pe, trecho: [borda.topo, qt] }
+            - { linha: pe, trecho: [qb, borda.base] }
+            - { linha: diag1, trecho: [s2, s4] }
+            - { linha: s1, trecho: [deitado, pe] }
+            - { linha: s2, trecho: [deitado, pe] }
+            - { linha: s3, trecho: [deitado, pe] }
+            - { linha: s4, trecho: [deitado, pe] }
+          montanhas:
+            - { linha: deitado, trecho: [qe, qd] }
+            - { linha: pe, trecho: [qt, qb] }
+            - { linha: diag1, trecho: [canto.sup_esq, s2] }
+            - { linha: diag1, trecho: [s4, canto.inf_dir] }
+  - n: 8
+    fazer:
+      - reversa: { linha: { por: qe x deitado, angulo: 90 }, mover: deitado.esq, camadas: 2, nome: r1 }
+      - reversa: { linha: { por: qd x deitado, angulo: 90 }, mover: deitado.dir, camadas: 2, nome: r2 }
+  - n: 9
+    fazer:
+      - colapsar:
+          vales:
+            - { por: qe x qt, angulo: 45 }
+            - { por: qe x qt, angulo: 135 }
+          montanhas:
+            - { por: qe x qt, angulo: 0 }
+          camadas: 2
+  - n: 10
+    texto: Repeat steps 8 and 9 on the rear flap.
+    fazer:
+      - virar: horizontal
+      - reversa: { linha: { por: qd x deitado, angulo: 90 }, mover: deitado.dir, camadas: 2, nome: r3 }
+      - reversa: { linha: { por: pe x qt, angulo: 90 }, mover: pe.cima, camadas: 2, nome: r4 }
+      - colapsar:
+          vales:
+            - { por: qd x qb, angulo: 45 }
+            - { por: qd x qb, angulo: 135 }
+          montanhas:
+            - { por: qd x qb, angulo: 0 }
+          camadas: 2
+      - virar: horizontal
+  - n: 11
+    texto: Fold both sides.
+    fazer:
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: qe x deitado, camadas: 3, nome: pagina_1 }
+      - virar: horizontal
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: qd x deitado, camadas: 3, nome: pagina_2 }
+      - virar: horizontal
+  - n: 12
+    texto: Repeat on the rear flap.
+    fazer:
+      - colapsar:
+          vales:
+            - { por: qe x qb, angulo: 45 }
+            - { por: qe x qb, angulo: 135 }
+          montanhas:
+            - { por: qe x qb, angulo: 0 }
+          camadas: 2
+      - virar: horizontal
+      - colapsar:
+          vales:
+            - { por: qd x qt, angulo: 45 }
+            - { por: qd x qt, angulo: 135 }
+          montanhas:
+            - { por: qd x qt, angulo: 0 }
+          camadas: 2
+      - virar: horizontal
+  - n: 13
+    texto: Open the fold.
+    fazer:
+      - desdobrar: { linhas: [deitado, pe, diag1, diag2] }
+  - n: 14
+    fazer:
+      - virar: horizontal
+  - n: 15
+    fazer:
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.esquerda x qt, camadas: 1, trecho: [centro, canto.sup_esq], nome: ida_1a }
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.esquerda x qb, camadas: 1, trecho: [centro, canto.inf_esq], nome: ida_1b }
+  - n: 16
+    fazer:
+      - dobrar: { levar: qe x deitado, ate: centro, camadas: todas, trecho: [diag1 x s2, diag2 x s3], nome: canto_1 }
+  - n: 17
+    texto: Repeat steps 15 and 16 on all sides.
+    fazer:
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.esquerda x qb, camadas: 2, trecho: [centro, canto.inf_esq], nome: volta_1b }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.esquerda x qt, camadas: 2, trecho: [centro, canto.sup_esq], nome: volta_1a }
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.base x qe, camadas: 1, trecho: [centro, canto.inf_esq], nome: ida_2a }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.base x qd, camadas: 1, trecho: [centro, canto.inf_dir], nome: ida_2b }
+      - dobrar: { levar: pe x qb, ate: centro, camadas: todas, trecho: [diag2 x s3, diag1 x s4], nome: canto_2 }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.base x qd, camadas: 2, trecho: [centro, canto.inf_dir], nome: volta_2b }
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.base x qe, camadas: 2, trecho: [centro, canto.inf_esq], nome: volta_2a }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.direita x qb, camadas: 1, trecho: [centro, canto.inf_dir], nome: ida_3a }
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.direita x qt, camadas: 1, trecho: [centro, canto.sup_dir], nome: ida_3b }
+      - dobrar: { levar: qd x deitado, ate: centro, camadas: todas, trecho: [diag1 x s4, diag2 x s1], nome: canto_3 }
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.direita x qt, camadas: 2, trecho: [centro, canto.sup_dir], nome: volta_3b }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.direita x qb, camadas: 2, trecho: [centro, canto.inf_dir], nome: volta_3a }
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.topo x qd, camadas: 1, trecho: [centro, canto.sup_dir], nome: ida_4a }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.topo x qe, camadas: 1, trecho: [centro, canto.sup_esq], nome: ida_4b }
+      - dobrar: { levar: pe x qt, ate: centro, camadas: todas, trecho: [diag2 x s1, diag1 x s2], nome: canto_4 }
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: borda.topo x qe, camadas: 2, trecho: [centro, canto.sup_esq], nome: volta_4b }
+      - dobrar: { linha: { por: centro, angulo: 0 }, mover: borda.topo x qd, camadas: 2, trecho: [centro, canto.sup_dir], nome: volta_4a }
+  - n: 18
+    fazer:
+      - virar: horizontal
+  - n: 19
+    fazer:
+      - vincar: { levar: canto.sup_esq, ate: diag1 x s2, camadas: todas, trecho: [42%, 58%], nome: m1t }
+      - vincar: { levar: borda.esquerda x qt, ate: diag1 x s2, camadas: todas, trecho: [12%, 22%], nome: m1a }
+      - vincar: { levar: borda.topo x qe, ate: diag1 x s2, camadas: todas, trecho: [12%, 22%], nome: m1b }
+  - n: 20
+    fazer:
+      - dobrar: { levar: canto.sup_esq, ate: m1t x diag1, camadas: todas, trecho: [borda.esquerda x qt, borda.topo x qe], nome: p1t }
+      - dobrar: { levar: borda.esquerda x qt, ate: m1a x s3, camadas: todas, trecho: [diag1 x s2, m1t], nome: p1a }
+      - dobrar: { levar: borda.topo x qe, ate: m1b x s1, camadas: todas, trecho: [diag1 x s2, m1t], nome: p1b }
+  - n: 21
+    texto: Repeat steps 19 and 20 on all four leaves.
+    fazer:
+      - vincar: { levar: canto.inf_esq, ate: diag2 x s3, camadas: todas, trecho: [42%, 58%], nome: m2t }
+      - vincar: { levar: borda.base x qe, ate: diag2 x s3, camadas: todas, trecho: [78%, 88%], nome: m2a }
+      - vincar: { levar: borda.esquerda x qb, ate: diag2 x s3, camadas: todas, trecho: [78%, 88%], nome: m2b }
+      - dobrar: { levar: canto.inf_esq, ate: m2t x diag2, camadas: todas, trecho: [borda.base x qe, borda.esquerda x qb], nome: p2t }
+      - dobrar: { levar: borda.base x qe, ate: m2a x s4, camadas: todas, trecho: [diag2 x s3, m2t], nome: p2a }
+      - dobrar: { levar: borda.esquerda x qb, ate: m2b x s2, camadas: todas, trecho: [diag2 x s3, m2t], nome: p2b }
+      - vincar: { levar: canto.inf_dir, ate: diag1 x s4, camadas: todas, trecho: [42%, 58%], nome: m3t }
+      - vincar: { levar: borda.direita x qb, ate: diag1 x s4, camadas: todas, trecho: [78%, 88%], nome: m3a }
+      - vincar: { levar: borda.base x qd, ate: diag1 x s4, camadas: todas, trecho: [78%, 88%], nome: m3b }
+      - dobrar: { levar: canto.inf_dir, ate: m3t x diag1, camadas: todas, trecho: [borda.direita x qb, borda.base x qd], nome: p3t }
+      - dobrar: { levar: borda.direita x qb, ate: m3a x s1, camadas: todas, trecho: [diag1 x s4, m3t], nome: p3a }
+      - dobrar: { levar: borda.base x qd, ate: m3b x s3, camadas: todas, trecho: [diag1 x s4, m3t], nome: p3b }
+      - vincar: { levar: canto.sup_dir, ate: diag2 x s1, camadas: todas, trecho: [42%, 58%], nome: m4t }
+      - vincar: { levar: borda.topo x qd, ate: diag2 x s1, camadas: todas, trecho: [12%, 22%], nome: m4a }
+      - vincar: { levar: borda.direita x qt, ate: diag2 x s1, camadas: todas, trecho: [12%, 22%], nome: m4b }
+      - dobrar: { levar: canto.sup_dir, ate: m4t x diag2, camadas: todas, trecho: [borda.topo x qd, borda.direita x qt], nome: p4t }
+      - dobrar: { levar: borda.topo x qd, ate: m4a x s2, camadas: todas, trecho: [diag2 x s1, m4t], nome: p4a }
+      - dobrar: { levar: borda.direita x qt, ate: m4b x s4, camadas: todas, trecho: [diag2 x s1, m4t], nome: p4b }
+  - n: 22
+    fazer:
+      - virar: horizontal
