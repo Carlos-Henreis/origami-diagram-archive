@@ -33,7 +33,7 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   marcar: ["marcar: { vales: [${}], montanhas: [${}] }", "afia os vincos depois do sopro"],
   desdobrar: ["desdobrar: [${}]", "volta dobras, e deixa o vinco"],
   abrir: ["abrir: { eixo: ${}, atras: ${}, quanto: ${50%} }", "empurra as pontas e abre"],
-  levantar: ["levantar: { linha: ${} }", "sobe a parede e fecha as pontas"],
+  levantar: ["levantar: { linha: ${}, barra: ${} }", "sobe a parede e fecha as pontas"],
   arredondar: ["arredondar: { quanto: ${100%} }", "a boca da cesta vira oval"],
   enrolar: ["enrolar: { linha: ${} }", "enrola a borda para dentro"],
   armar_caixa: ["armar_caixa: { pontas: ${90%} }", "abre a boca, achata o fundo e abre as pontas"],

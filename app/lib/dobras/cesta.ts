@@ -1,12 +1,15 @@
 import { levarTriangulo, mover, type V } from "./movimento";
 import { ErroDobra, dividir, fronteira, lugar, type Face } from "./papel";
-import { EPS, aplicar, centroide, inversa, menos, retaPor, tamanho, type Matriz, type P, type Reta, type Segmento } from "./plano";
+import { EPS, aplicar, centroide, distancia, menos, retaPor, tamanho, type Matriz, type P, type Reta, type Segmento } from "./plano";
 import type { Movimento } from "./roteiro";
 import type { Malha } from "./soprar";
 
 // Uma cesta com fundo de saco de papel. O papel está plano, com as duas pontas
 // dobradas para dentro. Primeiro sobe uma parede e depois a outra, e as pontas
-// fecham em volta delas ("levantar"). Até aqui o papel é rígido. Depois a boca
+// fecham em volta delas ("levantar"). A beirada de cada ponta, a barra, dobra junto
+// com a primeira parede: do lado dela para o branco, e do outro para a cor. Assim
+// as duas barras terminam escondidas entre as abas. Só a barra cede um pouco, na
+// quina do fundo; o resto do papel é rígido. Depois a boca
 // vira um oval ("arredondar") e a borda enrola para dentro ("enrolar").
 //
 // As contas usam a folha aberta: "x" ao longo da cesta e "y" atravessado, com o
@@ -28,6 +31,7 @@ const girar = (v: V, eixo: V, a: number): V =>
   soma3(soma3(vezes(v, Math.cos(a)), externo(eixo, v), Math.sin(a)), eixo, interno(eixo, v) * (1 - Math.cos(a)));
 const suave = (x: number) => x * x * (3 - 2 * x);
 
+// "t2" tem a barra em dois pedaços, porque é ela que cede na quina.
 type Zona = "fundo" | "parede1" | "parede2" | "aba1" | "aba2" | "t1" | "t2" | "t3" | "t4";
 
 export type Cesta = {
@@ -39,7 +43,7 @@ export type Cesta = {
   fundo: Matriz;
   // De que lado de "y" está a parede que sobe primeiro.
   primeira: 1 | -1;
-  pecas: { f: Face; zona: Zona; lado: 1 | -1; barra: boolean }[];
+  pecas: { f: Face; zona: Zona; lado: 1 | -1; barra: 0 | 1 | 2 }[];
   // Quantas paredes já subiram.
   paredes: number;
   // As linhas da folha em que a borda pode enrolar, pela altura na parede.
@@ -49,7 +53,7 @@ export type Cesta = {
 };
 
 const FORMATO =
-  '"levantar" precisa do papel plano, com as duas pontas dobradas para dentro na mesma medida, e a barra de cada ponta dobrada para fora';
+  '"levantar" precisa do papel plano, com as duas pontas dobradas para dentro na mesma medida';
 
 // Uma linha da folha que não muda de altura, e a altura dela.
 function alturaDe(trechos: Segmento[], nome: string): number {
@@ -58,7 +62,7 @@ function alturaDe(trechos: Segmento[], nome: string): number {
   return y[0];
 }
 
-export function montarCesta(faces: Face[], trechos: Segmento[], nome: string, vincos: Segmento[]): Cesta {
+export function montarCesta(faces: Face[], trechos: Segmento[], nome: string, barra: Segmento[], vincos: Segmento[]): Cesta {
   const y0 = alturaDe(trechos, nome);
   const meioLargo = Math.abs(y0);
   const primeira = y0 > 0 ? 1 : -1;
@@ -67,43 +71,57 @@ export function montarCesta(faces: Face[], trechos: Segmento[], nome: string, vi
   const base = faces.find((f) => f.o.some((p) => p[0] > EPS) && f.o.some((p) => p[0] < -EPS));
   if (!base || meioLargo < EPS) throw new ErroDobra(FORMATO);
   const xs = [...new Set(cantos.map((p) => Math.round(Math.abs(p[0]) * 1e6) / 1e6))].sort((a, b) => a - b);
-  if (xs.length !== 3) throw new ErroDobra(FORMATO);
-  const [meioComprido, fim] = xs;
+  if (xs.length !== 2) throw new ErroDobra(FORMATO);
+  const [meioComprido, ponta] = xs;
+  const daBarra = barra.flat().map((p) => Math.abs(p[0]));
+  const fim = daBarra[0];
+  if (daBarra.some((x) => Math.abs(x - fim) > 1e-4)) throw new ErroDobra('a linha de "barra" precisa atravessar a ponta de um lado ao outro');
   const alto = borda[1] - meioLargo;
   // Onde cada ponto da folha tem que estar no papel plano.
-  const plano = ([x, y]: P): P => {
-    const [s, a] = [Math.sign(x), Math.abs(x)];
-    const semBarra = a > fim ? 2 * fim - a : a;
-    return aplicar(base.m, [s * (semBarra > meioComprido ? 2 * meioComprido - semBarra : semBarra), y]);
-  };
-  const fechaPonta = fim - meioComprido > meioLargo && fim - meioComprido <= 2 * meioLargo + EPS && 2 * fim - borda[0] >= meioComprido + meioLargo - EPS;
-  if (!fechaPonta || !faces.every((f) => f.o.every((p) => tamanho(menos(plano(p), aplicar(f.m, p))) < 1e-4))) throw new ErroDobra(FORMATO);
+  const plano = ([x, y]: P): P => aplicar(base.m, [Math.abs(x) > meioComprido ? Math.sign(x) * (2 * meioComprido - Math.abs(x)) : x, y]);
+  if (!faces.every((f) => f.o.every((p) => tamanho(menos(plano(p), aplicar(f.m, p))) < 1e-4))) throw new ErroDobra(FORMATO);
+  const aba = fim - meioComprido;
+  if (!(aba > meioLargo && aba <= 2 * meioLargo + EPS && fim < ponta - EPS && 2 * fim - ponta >= meioComprido + meioLargo - EPS)) {
+    throw new ErroDobra("as pontas precisam ser mais compridas que metade da largura do fundo, e a barra não pode passar do bico da diagonal");
+  }
 
   // Separa o papel onde ele dobra: nas beiradas do fundo e, nas pontas, nas
-  // diagonais. A barra dobra junto com a folha em que está encostada.
+  // diagonais. A barra repete, espelhadas, as dobras da folha em que vai encostar.
   const tela = (x: number, y: number) => aplicar(base.m, [x, y]);
   const cortar = (l: Face[], r: Reta) => l.flatMap((f) => dividir(f, r).filter((x) => x !== null));
-  const volta = inversa(base.m);
   const pecas = faces.flatMap((f) => {
     let l = [f];
     for (const s of [1, -1]) l = cortar(l, retaPor(tela(-1, s * meioLargo), tela(1, s * meioLargo)));
     if (f === base) return l.map((g) => peca(g, "fundo", 1, false));
     const lado = centroide(f.o)[0] > 0 ? 1 : -1;
-    const barra = Math.abs(centroide(f.o)[0]) > fim;
-    return l.flatMap((g) => {
-      if (Math.abs(centroide(g.o)[1]) > meioLargo) return [peca(g, "aba1", lado, barra)];
-      const diagonal = (s: number) => retaPor(tela(lado * meioComprido, s * meioLargo), tela(lado * (meioComprido - meioLargo), 0));
-      return cortar(cortar([g], diagonal(1)), diagonal(-1)).map((h) => peca(h, "t1", lado, barra));
+    // Um ponto da ponta, na folha, no lugar em que ele está agora.
+    const daPonta = (x: number, y: number) => tela(lado * (2 * meioComprido - x), y);
+    const bico = meioComprido + meioLargo;
+    return cortar(l, retaPor(daPonta(fim, -1), daPonta(fim, 1))).flatMap((g) => {
+      const naBarra = Math.abs(centroide(g.o)[0]) > fim;
+      if (Math.abs(centroide(g.o)[1]) > meioLargo) return [peca(g, "aba1", lado, naBarra)];
+      const diagonal = (s: number) =>
+        naBarra ? retaPor(daPonta(fim, s * (fim - bico)), daPonta(2 * fim - bico, 0)) : retaPor(daPonta(meioComprido, s * meioLargo), daPonta(bico, 0));
+      const partes = cortar(cortar([g], diagonal(1)), diagonal(-1)).map((h) => peca(h, "t1", lado, naBarra));
+      // Na barra, o pedaço da quina se divide em dois triângulos.
+      return partes.flatMap((h) => {
+        if (h.zona !== "t2" || !h.barra) return [h];
+        const corte = retaPor(daPonta(fim, primeira * (fim - bico)), daPonta(ponta, primeira * meioLargo));
+        const daQuina = distancia(corte, daPonta(fim, primeira * meioLargo));
+        return cortar([h.f], corte).map((f) => ({ ...h, f, barra: distancia(corte, centroide(lugar(f))) * daQuina > 0 ? (1 as const) : (2 as const) }));
+      });
     });
   });
-  function peca(f: Face, qual: "fundo" | "aba1" | "t1", lado: 1 | -1, barra: boolean): Cesta["pecas"][number] {
-    // Na tela, com a primeira parede para cima e as duas pontas iguais.
-    const p = aplicar(volta, centroide(lugar(f)));
-    const [x, y] = [Math.abs(p[0]), p[1] * primeira];
+  function peca(f: Face, qual: "fundo" | "aba1" | "t1", lado: 1 | -1, naBarra: boolean): Cesta["pecas"][number] {
+    const barra = naBarra ? 1 : 0;
+    // Com a primeira parede do lado positivo, e a barra já no lugar em que encosta.
+    const o = centroide(f.o);
+    const y = o[1] * primeira;
     if (qual === "fundo") return { f, zona: Math.abs(y) < meioLargo ? "fundo" : y > 0 ? "parede1" : "parede2", lado, barra };
     if (qual === "aba1") return { f, zona: y > 0 ? "aba1" : "aba2", lado, barra };
     // As quatro partes em volta do bico, que fica a "meioLargo" da dobra da ponta.
-    const d = x - (meioComprido - meioLargo);
+    const x = naBarra ? 2 * fim - Math.abs(o[0]) : Math.abs(o[0]);
+    const d = meioComprido + meioLargo - x;
     const zona = Math.abs(y) < Math.abs(d) ? (d > 0 ? "t1" : "t4") : y > 0 ? "t2" : "t3";
     return { f, zona, lado, barra };
   }
@@ -156,12 +174,12 @@ const ALTURAS: Record<Zona, [number, number][]> = {
   fundo: [[0, 0], [0, 0]],
   parede1: [[0, 0], [0, 0]],
   parede2: [[0, 0], [0, 0]],
-  aba1: [[0, 1], [0, 1]],
+  aba1: [[0, -1], [0, -1]],
   aba2: [[1, 2], [-2, -1]],
-  t1: [[1, 2], [1, 2]],
-  t2: [[-3, -2], [-3, -2]],
-  t3: [[1, 2], [-7, -6]],
-  t4: [[-4, -3], [4, 5]],
+  t1: [[1, 1], [1, 1]],
+  t2: [[-3, -4], [-3, -4]],
+  t3: [[1, 2], [-8, -7]],
+  t4: [[-3, -4], [6, 5]],
 };
 
 export type Passo = {
@@ -170,17 +188,47 @@ export type Passo = {
   contornos: [[number, P, P][], [number, P, P][]];
 };
 
-const chavesDe = (c: Cesta, zona: Zona, lado: 1 | -1, momentos: [d: number, e: number, inclina: number][]) => {
-  const [b, a] = [c.meioComprido, c.meioLargo];
+type Momento = { d: number; e: number; barra: number; inclina: number };
+
+// A barra e a diagonal se cruzam, e fecham no mesmo ritmo para o papel não rasgar.
+const barraCom = (d: number) => (d > PI - 1e-9 ? PI : 2 * Math.atan(Math.SQRT1_2 * Math.tan(d / 2)));
+
+// Onde está um ponto da barra, que gira em volta da linha "fim".
+function naBarra(c: Cesta, zona: Zona, [x, y]: P, { d, e, barra }: Momento): V {
+  const base = (z: Zona) => {
+    const o = rigido(c, z, 1, [c.fim, y], d, e);
+    const u = soma3(rigido(c, z, 1, [c.fim + 1, y], d, e), o, -1);
+    const v = soma3(rigido(c, z, 1, [c.fim, y + 1], d, e), o, -1);
+    return { o, u, branco: externo(u, v) };
+  };
+  const { o, u, branco } = base(zona);
+  let para = zona === "aba1" || zona === "t2" || zona === "t4" ? branco : vezes(branco, -1);
+  // Na quina do fundo a aba e a ponta fazem ângulo, e a barra passa pelo meio dele.
+  if ((zona === "aba1" || zona === "t2") && Math.abs(y - c.meioLargo) < 1e-9) {
+    para = soma3(base("aba1").branco, base("t2").branco);
+    para = vezes(para, 1 / tamanho3(para));
+  }
+  return soma3(soma3(o, u, (x - c.fim) * Math.cos(barra)), para, (x - c.fim) * Math.sin(barra));
+}
+
+const chavesDe = (c: Cesta, { zona, lado, barra }: Pick<Cesta["pecas"][number], "zona" | "lado" | "barra">, momentos: Momento[]) => {
+  const [b, a, f] = [c.meioComprido, c.meioLargo, c.fim];
   // Três pontos da folha dentro da zona, e onde eles estão no papel plano.
   const naPonta = zona.startsWith("aba") || zona.startsWith("t");
   const s = zona === "parede2" || zona === "aba2" ? -1 : 1;
   const x = naPonta ? b + a / 2 : 0;
-  const folha: [P, P, P] = [[lado * x, s * a], [lado * (x + a / 4), s * a], [lado * x, s * (a + 0.1)]];
-  const plano = folha.map(([u, v]) => aplicar(c.fundo, [naPonta ? lado * (2 * b - Math.abs(u)) : u, v * c.primeira])) as [P, P, P];
-  return momentos.map(([d, e, inclina]) =>
-    levarTriangulo(plano, folha.map((p) => naTela(c, emFolha(c, rigido(c, zona, lado, p, d, e)), inclina)) as [V, V, V]).map((v) => Math.round(v * 1e7) / 1e7)
-  );
+  const [borda, bico] = [0.5, f - b - a];
+  let folha: [P, P, P] = [[x, s * a], [x + a / 4, s * a], [x, s * (a + 0.1)]];
+  if (barra && zona === "t2") folha = barra === 1 ? [[f, a], [borda, a], [f, bico]] : [[borda, a], [2 * f - b - a, 0], [f, bico]];
+  else if (barra) folha = [[f, s * a], [borda, s * a], [f, s * (a + 0.1)]];
+  const plano = folha.map(([u, v]) => aplicar(c.fundo, [lado * (naPonta ? 2 * b - u : u), v * c.primeira])) as [P, P, P];
+  return momentos.map((m) => {
+    const onde = (p: P): V => {
+      const [u, v, w] = barra ? naBarra(c, zona, p, m) : rigido(c, zona, 1, p, m.d, m.e);
+      return naTela(c, emFolha(c, [u * lado, v, w]), m.inclina);
+    };
+    return levarTriangulo(plano, folha.map(onde) as [V, V, V]).map((v) => Math.round(v * 1e7) / 1e7);
+  });
 };
 // A conta das paredes usa a primeira no lado positivo de "y"; aqui volta para a folha.
 const emFolha = (c: Cesta, [x, y, z]: V): V => [x, y * c.primeira, z];
@@ -191,24 +239,31 @@ export function levantar(c: Cesta, trechos: Segmento[], nome: string): Passo {
   if (c.paredes === 2) throw new ErroDobra("as duas paredes já estão em pé");
   if ((Math.sign(y) === c.primeira) !== (c.paredes === 0)) throw new ErroDobra(`a parede de "${nome}" já está em pé`);
   const segunda = c.paredes === 1;
-  const momentos = Array.from({ length: QUADROS + 1 }, (_, q): [number, number, number] => {
+  const momentos = Array.from({ length: QUADROS + 1 }, (_, q): Momento => {
     const t = q / QUADROS;
-    return segunda ? [PI, PI * t, INCLINA] : [PI * t, 0, INCLINA * suave(t)];
+    return segunda ? { d: PI, e: PI * t, barra: PI, inclina: INCLINA } : { d: PI * t, e: 0, barra: barraCom(PI * t), inclina: INCLINA * suave(t) };
   });
-  const grupos = [...new Set(c.pecas.map((p) => `${p.zona} ${p.lado}`))];
-  const movimentos = grupos.map((g): Movimento => {
-    const [zona, lado] = g.split(" ");
-    return { tipo: "chaves", chaves: chavesDe(c, zona as Zona, Number(lado) as 1 | -1, momentos) };
-  });
+  const { movimentos, qual } = mexer(c, c.pecas, momentos);
   const camada = (p: Cesta["pecas"][number], depois: number) => (depois < 0 ? p.f.camada : ALTURAS[p.zona][depois][p.barra ? 1 : 0]);
   const faces = c.pecas.map((p): Face => ({
     ...p.f,
     camada: camada(p, c.paredes),
     inicio: { m: p.f.m, camada: camada(p, c.paredes - 1) },
-    movimento: grupos.indexOf(`${p.zona} ${p.lado}`),
+    movimento: qual(p),
   }));
   c.paredes++;
   return { faces, movimentos, contornos: [dobras(faces, movimentos, 0), dobras(faces, movimentos, 1)] };
+}
+
+// Um movimento para cada grupo de peças que anda junto.
+function mexer(c: Cesta, pecas: Cesta["pecas"], momentos: Momento[]) {
+  const chave = (p: Cesta["pecas"][number]) => `${p.zona} ${p.lado} ${p.barra}`;
+  const grupos = new Map(pecas.map((p) => [chave(p), p]));
+  const ordem = [...grupos.keys()];
+  return {
+    movimentos: [...grupos.values()].map((p): Movimento => ({ tipo: "chaves", chaves: chavesDe(c, p, momentos) })),
+    qual: (p: Cesta["pecas"][number]) => ordem.indexOf(chave(p)),
+  };
 }
 
 // As beiradas em que duas faces vizinhas não estão retas uma com a outra.
@@ -323,17 +378,14 @@ function corpo(c: Cesta, oval: number) {
 type No = { folha: 1 | -1; x: number; h: number; barra: boolean };
 
 // As camadas de cada coluna, contadas para dentro. A aba da segunda parede fica
-// por dentro da outra, e cada barra fica logo atrás da aba dela.
+// por dentro da outra, e as duas barras ficam escondidas entre elas.
 function pilha(c: Cesta, { folha, x, barra }: No) {
   const aba = c.fim - c.meioComprido;
   // De -meioLargo a meioLargo, atravessando a ponta.
   const y = folha * c.primeira * (Math.abs(x) <= c.meioComprido ? c.meioLargo : c.meioLargo - (Math.abs(x) - c.meioComprido));
   const naPonta = Math.abs(x) > c.meioComprido - EPS;
-  const larga = 0.5 - c.fim;
   const juntas = naPonta && Math.abs(y) <= aba - c.meioLargo + 1e-6;
-  const barra1 = naPonta && y <= c.meioLargo - aba + larga + 1e-6 && y >= c.meioLargo - aba - 1e-6;
-  const minha = folha === c.primeira ? (barra ? -1 : 0) : barra ? 1 : juntas ? 2 : 0;
-  return { minha, fora: barra1 ? -1 : 0, dentro: juntas ? 2 : 0 };
+  return { minha: barra ? 1 : folha !== c.primeira && juntas ? 2 : 0, dentro: juntas ? 2 : 0 };
 }
 
 function lugares(c: Cesta, nos: No[], oval: number, voltas: number[], giro: number): V[] {
@@ -345,8 +397,7 @@ function lugares(c: Cesta, nos: No[], oval: number, voltas: number[], giro: numb
     const no = solto.barra ? { ...solto, x: s * (2 * c.fim - Math.abs(solto.x)) } : solto;
     const r = total - Math.abs(no.x);
     const lado = no.folha * (r < 0 ? -1 : 1);
-    const { minha, fora, dentro: antes } = pilha(c, no);
-    let [p, dentro] = [minha, antes];
+    let { minha: p, dentro } = pilha(c, no);
     let z = no.h;
     let final: V | null = null;
     voltas.forEach((h, k) => {
@@ -370,7 +421,7 @@ function lugares(c: Cesta, nos: No[], oval: number, voltas: number[], giro: numb
         }
         [z, p] = [2 * h - z, 2 * meio - p];
       } else if (z > h - 1e-9) p += ((meio - p) * (1 - Math.cos(t))) / 2;
-      dentro = 2 * meio - fora;
+      dentro = 2 * meio;
     });
     const b = onde(Math.abs(r), z);
     const [x, y, alto] = final ?? soma3(b.p, b.dentro, p * FOLHA);
@@ -464,15 +515,11 @@ function malhar(c: Cesta, momentos: { oval: number; voltas: number[]; giro: numb
 // O fundo e as dobras das pontas não se mexem mais.
 function parado(c: Cesta): Passo {
   const pecas = c.pecas.filter((p) => !/^(parede|aba)/.test(p.zona));
-  const grupos = [...new Set(pecas.map((p) => `${p.zona} ${p.lado}`))];
-  const movimentos = grupos.map((g): Movimento => {
-    const [zona, lado] = g.split(" ");
-    const [chave] = chavesDe(c, zona as Zona, Number(lado) as 1 | -1, [[PI, PI, INCLINA]]);
-    return { tipo: "chaves", chaves: [chave, chave] };
-  });
+  const pronto: Momento = { d: PI, e: PI, barra: PI, inclina: INCLINA };
+  const { movimentos, qual } = mexer(c, pecas, [pronto, pronto]);
   const faces = pecas.map((p): Face => {
     const camada = ALTURAS[p.zona][1][p.barra ? 1 : 0];
-    return { ...p.f, camada, inicio: { m: p.f.m, camada }, movimento: grupos.indexOf(`${p.zona} ${p.lado}`) };
+    return { ...p.f, camada, inicio: { m: p.f.m, camada }, movimento: qual(p) };
   });
   const linhas = dobras(faces, movimentos, 0);
   return { faces, movimentos, contornos: [linhas, linhas] };

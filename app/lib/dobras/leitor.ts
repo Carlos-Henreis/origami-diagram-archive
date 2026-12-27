@@ -337,6 +337,7 @@ class Leitor {
     if (campos.quanto !== undefined && !lerPorcentagem(campos.quanto)) {
       this.erro([...aqui, "quanto"], '"quanto" deve ser uma porcentagem acima de 0%, como 60%');
     }
+    if (operacao === "levantar" && campos.barra !== undefined) this.referencia(campos.barra, [...aqui, "barra"], "linha");
     if (operacao === "levantar" || operacao === "enrolar") {
       this.exigir(campos, "linha", aqui, (v, c) => this.referencia(v, c, "linha"));
     }

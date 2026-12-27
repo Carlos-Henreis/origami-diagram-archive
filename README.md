@@ -45,9 +45,9 @@ Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animaç
 
 `armar_caixa: { pontas: 90% }` é o último passo da caixa estrela (`caixa.ts`): abre a boca, achata o fundo e abre as quatro pontas. Em `pontas`, 0% deixa as pontas encostadas nas paredes e 100% deixa na horizontal. Papel rígido não chega até essa caixa, então no meio do caminho ele cede um pouco (menos de 6%), e a tela avisa que é aproximado. O começo e o fim são exatos.
 
-Uma cesta com fundo de saco de papel sobe em etapas (`cesta.ts`). Antes, as duas pontas ficam dobradas para dentro, com a barra de cada uma dobrada para fora:
+Uma cesta com fundo de saco de papel sobe em etapas (`cesta.ts`). Antes, as duas pontas ficam dobradas para dentro:
 
-- `levantar: { linha: f1 }` sobe a parede daquele lado do fundo, e as pontas fecham em volta dela com a dobra diagonal. O movimento é exato. Repita com a linha do outro lado.
+- `levantar: { linha: f1, barra: v15 }` sobe a parede daquele lado do fundo, e as pontas fecham em volta dela com a dobra diagonal. `barra` é o vinco da beirada das pontas, e vale para as duas: ela dobra junto, para dentro do lado dessa parede e para fora do outro. Assim, no fim, as barras ficam escondidas entre as abas. Só a barra cede um pouco no caminho; o resto é exato. Depois use `levantar: { linha: f2 }`, sem `barra`, para a parede do outro lado.
 - `arredondar: { quanto: 100% }` transforma a boca num oval do mesmo tamanho. O fundo continua retangular.
 - `enrolar: { linha: c1 }` dobra a borda para dentro em volta da boca toda, na altura daquele vinco. Repita com o vinco de baixo para dar outra volta. É aproximado: no meio do giro a faixa encolhe nas curvas, onde o papel de verdade enruga.
 

@@ -68,13 +68,12 @@ passos:
     fazer:
       - dobrar: { linha: { paralela: v8, por: v12.cima }, mover: canto.sup_dir, nome: ponta_1 }
       - dobrar: { linha: { paralela: v8, por: v4.cima }, mover: canto.sup_esq, nome: ponta_2 }
+  # A barra é o passo 19 do PDF. Ela dobra junto com a primeira parede: deste lado
+  # para dentro e do outro para fora, e as duas ficam escondidas entre as abas.
   - n: 18
-    texto: Fold the edge of both ends, then raise the first side.
+    texto: Raise the first side. The edge of both ends folds at the same time.
     fazer:
-      # No PDF esta barra é o passo 19. Com o papel ainda plano, é uma dobra comum.
-      - dobrar: { linha: v15, mover: canto.sup_dir, camadas: 1, nome: barra_1 }
-      - dobrar: { linha: v1, mover: canto.sup_esq, camadas: 1, nome: barra_2 }
-      - levantar: { linha: f1 }
+      - levantar: { linha: f1, barra: v15 }
   - n: 20
     texto: Raise the other side and tuck in the ends.
     fazer:

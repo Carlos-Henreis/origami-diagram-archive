@@ -28,7 +28,7 @@ export const CAMPOS: Record<string, string[] | null> = {
   abrir: ["eixo", "atras", "quanto"],
   armar_barco: ["quanto"],
   armar_caixa: ["pontas"],
-  levantar: ["linha"],
+  levantar: ["linha", "barra"],
   arredondar: ["quanto"],
   enrolar: ["linha"],
 };

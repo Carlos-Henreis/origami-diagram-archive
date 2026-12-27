@@ -619,7 +619,9 @@ class Montador {
     const nome = String(campos.linha);
     const comeca = !this.cesta;
     if (!this.cesta && operacao !== "levantar") throw new ErroDobra(`antes de "${operacao}", levante as duas paredes com "levantar"`);
-    const cesta = this.cesta ?? montarCesta(this.faces, this.lugares.trechos(nome), nome, juntar(this.vincos));
+    if (comeca && campos.barra === undefined) throw new ErroDobra('na primeira parede, diga em "barra" o vinco em que a beirada das pontas dobra');
+    if (!comeca && campos.barra !== undefined) throw new ErroDobra('"barra" vai só na primeira parede: ela já dobrou');
+    const cesta = this.cesta ?? montarCesta(this.faces, this.lugares.trechos(nome), nome, this.lugares.trechos(String(campos.barra)), juntar(this.vincos));
     let r: Passo & { malha?: Malha };
     if (operacao === "levantar") r = levantar(cesta, this.lugares.trechos(nome), nome);
     else if (operacao === "enrolar") r = enrolar(cesta, this.lugares.trechos(nome), nome);
@@ -629,7 +631,7 @@ class Montador {
       parcial: true,
       armado: true,
       erguido: !comeca || undefined,
-      aproximado: r.malha ? true : undefined,
+      aproximado: comeca || r.malha ? true : undefined,
       malha: r.malha,
     });
     this.quadros.at(-1)!.contornos = r.contornos;
