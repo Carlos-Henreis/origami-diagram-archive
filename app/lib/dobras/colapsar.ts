@@ -16,6 +16,7 @@ import {
   sobrepoe,
   soma,
   type Matriz,
+  type P,
   type Reta,
   type Segmento,
 } from "./plano";
@@ -40,11 +41,11 @@ const QUADROS = 40;
 // Fecha só as "camadas" da frente. Nas beiradas em que elas se prendem ao resto,
 // em cima de um dos vincos, uma dobra antiga pode abrir ou o papel reto pode
 // dobrar. Quais delas mexem sai por tentativa, começando pelas menores mudanças.
-export function colapsar(faces: Face[], vincos: Vinco[], camadas?: number) {
+export function colapsar(faces: Face[], vincos: Vinco[], camadas?: number, fixo?: P) {
   const beiradas = new Map<string, boolean>();
   let motivo: unknown;
   try {
-    return fechar(faces, vincos, camadas, new Map(), beiradas);
+    return fechar(faces, vincos, camadas, new Map(), beiradas, fixo);
   } catch (e) {
     if (camadas === undefined || !beiradas.size) throw e;
     motivo = e;
@@ -57,7 +58,7 @@ export function colapsar(faces: Face[], vincos: Vinco[], camadas?: number) {
   opcoes.sort((a, b) => a.size - b.size);
   for (const o of opcoes.slice(1)) {
     try {
-      return fechar(faces, vincos, camadas, o, new Map());
+      return fechar(faces, vincos, camadas, o, new Map(), fixo);
     } catch (e) {
       if (!(e instanceof ErroDobra)) throw e;
     }
@@ -78,7 +79,7 @@ function profundidades(faces: Face[]): Map<Face, number> {
   return funda;
 }
 
-function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, escolhas: Escolhas, beiradas: Map<string, boolean>) {
+function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, escolhas: Escolhas, beiradas: Map<string, boolean>, fixo?: P) {
   const retas = vincos.map(({ trecho, camada, abre }) => {
     const reta = retaPor(...trecho);
     return { reta, fim: aoLongo(reta, trecho[1]), camada, abre };
@@ -157,9 +158,11 @@ function fechar(faces: Face[], vincos: Vinco[], camadas: number | undefined, esc
   }
   if (!juntas.length) throw new ErroDobra("os vincos não passam pelo papel");
 
-  // O bloco maior fica parado.
+  // Fica parado o bloco pedido ou, sem pedido, o maior.
   const tamanhos = blocos.map((b) => b.reduce((s, f) => s + Math.abs(area(f.o)), 0));
-  const parado = tamanhos.indexOf(Math.max(...tamanhos));
+  const noPonto = fixo ? blocos.findIndex((b) => b.some((f) => lugar(f).some((p) => Math.hypot(p[0] - fixo[0], p[1] - fixo[1]) < EPS * 100))) : -1;
+  if (fixo && noPonto < 0) throw new ErroDobra('o ponto de "parado" precisa ser um canto do papel');
+  const parado = noPonto >= 0 ? noPonto : tamanhos.indexOf(Math.max(...tamanhos));
 
   // ---------- onde termina ----------
   const arvore = percorrer(juntas, parado);

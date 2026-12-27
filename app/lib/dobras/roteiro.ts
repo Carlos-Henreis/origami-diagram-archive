@@ -40,11 +40,11 @@ import {
   type Segmento,
 } from "./plano";
 import { abrirPassagem } from "./passagem";
-import { copiar, cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, travar, virarPeca } from "./pecas";
+import { copiar, cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, planta, posicionar, reunir, travar, virarPeca, type Lugar as LugarDaPeca } from "./pecas";
 import { reversa } from "./reversa";
-import { ANIMADAS } from "./operacoes";
+import { ANIMADAS, contador } from "./operacoes";
 import { afiar, ate, encherDeAr, lembrar, marcarVincos, paraTela, soprar, type Abrindo, type Bolsa, type Malha } from "./soprar";
-import type { Acao, Papel, Problema } from "./tipos";
+import type { Acao, Papel, Passo as PassoDoArquivo, Problema } from "./tipos";
 
 // O roteiro é tudo de que a tela precisa. Ela só desenha: nenhuma conta de
 // dobra acontece no navegador.
@@ -56,6 +56,8 @@ export type FaceRoteiro = {
   camadas: [number, number];
   lados: [number, number];
   movimento?: number;
+  // Qual das cores do roteiro, contando de 1. Sem ela, são as do papel.
+  cor?: number;
 };
 
 export type Movimento =
@@ -70,9 +72,13 @@ export type Movimento =
   | { tipo: "recuo"; n: P; largura: number };
 
 export type Quadro = {
+  // Quando a contagem recomeça em cada parte, a segunda vai de 101 em diante, a
+  // terceira de 201, e assim por diante. Na tela só aparecem os dois últimos números.
   passo: number;
+  // O nome da parte, num modelo de peças diferentes.
+  parte?: string;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "copiar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "copiar" | "reunir" | "posicionar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -120,6 +126,8 @@ export type Desenho = { cor: string } & (
 
 export type Roteiro = {
   papel: Papel;
+  // Frente e verso dos outros papéis, quando cada peça tem a sua cor.
+  cores?: [string, string][];
   fundo?: string;
   quadros: Quadro[];
   // Primeiro passo que o motor ainda não sabe animar.
@@ -138,6 +146,9 @@ const VIRAR: Record<string, Matriz> = {
 const ESPELHO = VIRAR.horizontal;
 
 type Dobra = { reta: Reta; sentido: 1 | -1; entre?: P; quina?: Escolha["quina"] };
+
+// Uma peça já dobrada: as faces, os riscos na folha dela e a cor do papel.
+type Pronta = { faces: Face[]; bordas: Segmento[]; vincos: Segmento[]; cor: number };
 
 class Montador {
   quadros: Quadro[] = [];
@@ -162,7 +173,15 @@ class Montador {
   // A cesta que está sendo montada, depois da primeira parede em pé.
   private cesta?: Cesta;
 
-  constructor(papel: Papel) {
+  // A parte do modelo e a cor de cada peça, num modelo de peças diferentes.
+  parte?: string;
+  private cor = 0;
+  private prontas = new Map<string, Pronta>();
+  private mesa = new Map<string, LugarDaPeca>();
+  private alvos = new Map<string, P>();
+
+  constructor(papel: Papel, cor = 0) {
+    this.cor = cor;
     const c = contorno(papel);
     this.faces = [{ o: c, m: IDENTIDADE, camada: 0, abas: [] }];
     this.bordas = c.map((p, i): Segmento => [p, c[(i + 1) % c.length]]);
@@ -193,7 +212,7 @@ class Montador {
     if (operacao === "abrir") return this.abrir(mapa);
     if (operacao === "armar_barco") return this.armarBarco(mapa);
     if (operacao === "armar_caixa") return this.armarCaixa(mapa);
-    if (["prega", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "encaixar"].includes(operacao) || (this.peca && operacao !== "vincar")) {
+    if (["prega", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "posicionar", "encaixar"].includes(operacao) || (this.peca && operacao !== "vincar")) {
       this.voltas.push({ nomes: [], operacao, antes: [], z: 1 });
     }
     if (operacao === "marcar") throw new ErroDobra('"marcar" só funciona depois de "inflar"');
@@ -207,6 +226,7 @@ class Montador {
     if (operacao === "cortar") return this.cortar(mapa);
     if (operacao === "juntar") return this.juntar(mapa);
     if (operacao === "encaixar") return this.encaixar(mapa);
+    if (operacao === "posicionar") return this.posicionar(mapa);
     if (operacao === "virar" && this.peca) {
       const r = virarPeca(this.faces, this.peca, mapa.eixo === "vertical" ? "vertical" : "horizontal");
       this.quadro("virarPeca", r.faces, { movimentos: r.movimentos });
@@ -236,9 +256,9 @@ class Montador {
 
   // Registra um quadro. Cada face sabe onde estava e onde termina.
   private quadro(acao: Quadro["acao"], faces: Face[], extra: Partial<Quadro> = {}) {
-    const desenhar = (segmentos: Segmento[]) =>
+    const desenhar = (quais: "bordas" | "vincos") =>
       faces.flatMap((f, i) =>
-        segmentos.flatMap((s): [number, P, P][] => {
+        (this.prontas.get(f.peca ?? "") ?? { bordas: this.bordas, vincos: this.vincos })[quais].flatMap((s): [number, P, P][] => {
           const r = recortar(f.o, s);
           return r ? [[i, r[0], r[1]]] : [];
         })
@@ -259,6 +279,7 @@ class Montador {
     });
     this.quadros.push({
       passo: this.passo,
+      parte: this.parte,
       texto: this.texto,
       acao,
       noOlho: false,
@@ -274,10 +295,11 @@ class Montador {
           camadas: [inicio.camada, f.camada],
           lados: [lado(inicio.m), lado(extra.parcial ? inicio.m : f.m)],
           movimento: f.movimento,
+          cor: (this.prontas.get(f.peca ?? "")?.cor ?? this.cor) || undefined,
         };
       }),
-      bordas: desenhar(this.bordas),
-      vincos: desenhar(this.vincos),
+      bordas: desenhar("bordas"),
+      vincos: desenhar("vincos"),
       contornos: extra.parcial ? [contornos[0], contornos[0]] : contornos,
       planas,
     });
@@ -797,7 +819,7 @@ class Montador {
       })
     );
     const camadas = campos.camadas === undefined || campos.camadas === "todas" ? undefined : Number(campos.camadas);
-    const r = colapsar(this.faces, vincos, camadas);
+    const r = colapsar(this.faces, vincos, camadas, campos.parado === undefined ? undefined : this.lugares.ponto(campos.parado, this.faces));
     this.quadro("colapsar", r.faces, { movimentos: r.movimentos, aproximado: !r.exato || undefined });
     this.vincos.push(...r.naFolha);
     this.parar(r.faces);
@@ -911,6 +933,35 @@ class Montador {
     const r = copiar(this.faces, nomes);
     this.quadro("copiar", r.faces, { movimentos: r.movimentos });
     this.voltas = [];
+    this.parar(r.faces);
+  }
+
+  // A peça como ela ficou, para entrar na montagem.
+  pronta(): Pronta {
+    return { faces: this.faces, bordas: this.bordas, vincos: this.vincos, cor: this.cor };
+  }
+
+  // Começa a montagem de peças diferentes, já dobradas, cada uma no seu tamanho.
+  reunir(passo: number, texto: string | undefined, pecas: { nome: string; pronta: Pronta; escala: number }[], mesa: Map<string, LugarDaPeca>) {
+    [this.passo, this.texto] = [passo, texto];
+    this.peca = undefined;
+    this.mesa = mesa;
+    this.prontas = new Map(pecas.map(({ nome, pronta }) => [nome, pronta]));
+    const faces = pecas.flatMap(({ nome, pronta, escala }) =>
+      pronta.faces.map((f): Face => ({ ...f, peca: nome, m: compor([escala, 0, 0, escala, 0, 0], f.m) }))
+    );
+    this.alvos = planta(faces, mesa);
+    const r = reunir(faces, this.alvos, mesa);
+    this.quadro("reunir", r.faces, { movimentos: r.movimentos });
+    this.parar(r.faces);
+  }
+
+  private posicionar(campos: Mapa) {
+    const peca = String(campos.peca);
+    const [lugar_, alvo] = [this.mesa.get(peca), this.alvos.get(peca)];
+    if (!lugar_ || !alvo) throw new ErroDobra('"posicionar" só funciona numa montagem de peças diferentes');
+    const r = posicionar(this.faces, peca, lugar_, alvo);
+    this.quadro("posicionar", r.faces, { movimentos: r.movimentos });
     this.parar(r.faces);
   }
 
@@ -1031,40 +1082,82 @@ class Montador {
 export function montarRoteiro(texto: string): { roteiro: Roteiro | null; parcial?: Roteiro; problemas: Problema[] } {
   const { animacao, problemas } = lerAnimacao(texto);
   if (!animacao) return { roteiro: null, problemas };
-  const { montagem } = animacao;
-  const usadas = [...new Set(Object.values(montagem?.usar ?? { unica: "unica" }))];
-  const peca = animacao.pecas[usadas[0]];
-  if (usadas.length > 1) {
-    problemas.push({ nivel: "aviso", mensagem: "por enquanto, a montagem só anima cópias de uma mesma peça" });
-    return { roteiro: null, problemas };
-  }
+  const { montagem, pecas } = animacao;
+  const contar = contador();
+  const roteiro: Roteiro = { papel: Object.values(pecas)[0].papel, fundo: animacao.fundo, quadros: [] };
 
-  const montador = new Montador(peca.papel);
-  const roteiro: Roteiro = { papel: peca.papel, fundo: animacao.fundo, quadros: montador.quadros };
-  for (const [i, { n, texto: legenda, fazer }] of [...peca.passos, ...(montagem?.passos ?? [])].entries()) {
-    if (montagem && i === peca.passos.length) montador.copiar(n, legenda, Object.keys(montagem.usar));
-    const parada = fazer.find((a) => !ANIMADAS.has(a.operacao));
-    if (parada) {
-      roteiro.paraEm = n;
-      problemas.push({
-        nivel: "aviso",
-        passo: n,
-        linha: parada.linha,
-        mensagem: `a animação para antes daqui, porque o motor ainda não faz "${parada.operacao}"`,
-      });
-      break;
-    }
-    for (const acao of fazer) {
+  // Anima os passos de uma parte. Devolve falso se parou antes do fim.
+  const animar = (montador: Montador, passos: PassoDoArquivo[], comecar?: (n: number, legenda?: string) => void) => {
+    for (const [i, { n, texto: legenda, fazer }] of passos.entries()) {
+      const passo = contar(n);
+      const parada = fazer.find((a) => !ANIMADAS.has(a.operacao));
+      const feito = montador.quadros.length;
       try {
-        montador.rodar(n, legenda, acao);
-      } catch (e) {
-        if (!(e instanceof ErroDobra)) throw e;
-        problemas.push({ nivel: "erro", passo: n, linha: acao.linha, mensagem: e.message });
-        return { roteiro: null, parcial: roteiro, problemas };
+        if (parada) {
+          roteiro.paraEm = passo;
+          problemas.push({
+            nivel: "aviso",
+            passo: n,
+            linha: parada.linha,
+            mensagem: `a animação para antes daqui, porque o motor ainda não faz "${parada.operacao}"`,
+          });
+          return "parou";
+        }
+        if (i === 0) comecar?.(passo, legenda);
+        for (const acao of fazer) {
+          try {
+            montador.rodar(passo, legenda, acao);
+          } catch (e) {
+            if (!(e instanceof ErroDobra)) throw e;
+            problemas.push({ nivel: "erro", passo: n, linha: acao.linha, mensagem: e.message });
+            return "erro";
+          }
+        }
+      } finally {
+        roteiro.quadros.push(...montador.quadros.slice(feito));
       }
     }
+    return "certo";
+  };
+  const fim = (como: string) => (como === "erro" ? { roteiro: null, parcial: roteiro, problemas } : { roteiro, problemas });
+
+  const nomes = Object.keys(pecas);
+  const usar = montagem?.usar ?? {};
+  // Cópias de uma peça só continuam no mesmo montador, com os vincos à mão.
+  if (nomes.length === 1 && !Object.keys(montagem?.tamanhos ?? {}).length) {
+    const peca = pecas[nomes[0]];
+    const montador = new Montador(peca.papel);
+    const como = animar(montador, peca.passos);
+    if (como !== "certo" || !montagem) return fim(como);
+    return fim(animar(montador, montagem.passos, (n, legenda) => montador.copiar(n, legenda, Object.keys(usar))));
   }
-  return { roteiro, problemas };
+
+  // Peças diferentes: uma parte para cada, e a montagem no fim.
+  roteiro.cores = nomes.slice(1).map((x) => [pecas[x].papel.frente, pecas[x].papel.verso]);
+  const prontas = new Map<string, Pronta>();
+  for (const [i, nome] of nomes.entries()) {
+    const montador = new Montador(pecas[nome].papel, i);
+    montador.parte = pecas[nome].titulo ?? nome;
+    const como = animar(montador, pecas[nome].passos);
+    if (como !== "certo") return fim(como);
+    prontas.set(nome, montador.pronta());
+  }
+  if (!montagem) return fim("certo");
+  const mesa = new Map<string, LugarDaPeca>();
+  for (const { operacao, campos } of montagem.passos.flatMap((p) => p.fazer)) {
+    if (operacao !== "posicionar") continue;
+    const c = campos as Mapa;
+    const em = (c.em as unknown[]).map((v) => parseFloat(String(v)) / 100) as unknown as P;
+    mesa.set(String(c.peca), { em, angulo: Number(c.angulo ?? 0), virar: c.virar === "sim" });
+  }
+  const montador = new Montador(roteiro.papel);
+  montador.parte = montagem.titulo ?? "Assembly";
+  const copias = Object.entries(usar).map(([nome, de]) => ({
+    nome,
+    pronta: prontas.get(de)!,
+    escala: montagem.tamanhos[nome] ?? pecas[de].papel.tamanho ?? 1,
+  }));
+  return fim(animar(montador, montagem.passos, (n, legenda) => montador.reunir(n, legenda, copias, mesa)));
 }
 
 // Prepara o roteiro para a tela: assenta as camadas e arredonda os números,

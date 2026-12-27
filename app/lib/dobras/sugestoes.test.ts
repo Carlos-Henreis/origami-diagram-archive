@@ -56,7 +56,7 @@ test("sugere valores e entende blocos com recuo", () => {
   assert.deepEqual(em("      - repetir: { passos: [|"), ["1"]);
   assert.ok(em("      - colapsar:\n          vales:\n            - |").includes("d1"));
   assert.ok(em("      - colapsar:\n          vales: [d1, |").includes("q_dir"));
-  assert.deepEqual(em("      - colapsar:\n          vales: [d1]\n          m|"), ["montanhas", "abrir", "camadas", "nome"]);
+  assert.deepEqual(em("      - colapsar:\n          vales: [d1]\n          m|"), ["montanhas", "abrir", "parado", "camadas", "nome"]);
   assert.deepEqual(em("      # comentário |"), []);
 });
 

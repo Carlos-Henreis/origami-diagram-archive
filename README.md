@@ -29,7 +29,7 @@ npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de ca
 npm test            # testes do leitor e da geometria
 ```
 
-Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega, ou numa aba de duas camadas), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `armar_caixa`, `levantar`, `arredondar`, `enrolar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
+Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega, ou numa aba de duas camadas), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `posicionar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `armar_caixa`, `levantar`, `arredondar`, `enrolar`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
 `camadas` conta a partir da frente. Para dobrar só o papel de trás, escreva `camadas: 3 de tras`: ele vem para a frente por baixo das abas, que levantam para dar passagem. O papel solto que está guardado entre as camadas que se movem vai junto com elas, sem precisar contar.
 
@@ -73,7 +73,7 @@ Quando a boca fica aberta e o modelo abre em duas metades, como o pintinho, use 
 
 `vincar` e `dobrar` aceitam `por`: `{ levar: A, ate: linha, por: B }` leva o ponto A até a linha, com a dobra passando por B.
 
-`encaixar` sem `bolso` guarda a ponta no vão de onde ela está saindo, como depois de uma reversa. Com `bolso`, ela entra na aba com esse nome.
+`encaixar` sem `bolso` guarda a ponta no vão logo acima dela, por baixo de todo o papel que está na frente, como depois de uma reversa. Se a boca termina num canto solto, é esse canto que levanta. Com `bolso`, ela entra na aba com esse nome.
 
 Quando o modelo usa folhas iguais, a dobra é escrita uma vez só:
 
@@ -87,7 +87,17 @@ montagem:
   passos: [ ... ]
 ```
 
-A segunda peça aparece pronta ao lado da primeira, no começo do primeiro passo da montagem. Por enquanto só valem cópias de uma mesma peça. `juntar: { peca: b, em: a, camadas: 4 }` trava duas peças cruzadas: as 4 camadas da frente de cada uma levantam, a barra da outra desce por baixo delas, e elas baixam por cima.
+A segunda peça aparece pronta ao lado da primeira, no começo do primeiro passo da montagem. `juntar: { peca: b, em: a, camadas: 4 }` trava duas peças cruzadas: as 4 camadas da frente de cada uma levantam, a barra da outra desce por baixo delas, e elas baixam por cima.
+
+Quando as peças são diferentes, como no tangram, cada uma vira uma parte da animação, com o nome de `titulo` e as cores do papel dela, e os passos recomeçam do 1. `tamanho` é o lado menor do papel comparado com a folha inteira. Uma cópia pode ser de outro tamanho: `b1: { peca: a, tamanho: 50% }`. Na montagem, as peças aparecem prontas em volta, e `posicionar` leva cada uma ao lugar dela:
+
+```yaml
+- posicionar: { peca: d, em: [62.5%, 87.5%], angulo: 315, virar: sim }
+```
+
+`em` é o meio da peça no modelo pronto, contando da esquerda e de cima. `angulo` gira no sentido horário, e `virar: sim` vira a peça no caminho.
+
+Em `colapsar`, `parado: canto.sup_dir` escolhe a parte do papel que não se mexe. Sem ele, fica parada a parte maior.
 
 A conferência também roda antes do `npm run build`, e um erro barra a publicação. A pasta `src/` está no `.gitignore`, então um arquivo novo precisa de `git add -f`.
 
