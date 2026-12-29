@@ -246,10 +246,11 @@ test("tubo: o papel não estica, e a tira fechada vira um cilindro", () => {
   assert.ok(Math.abs(Math.max(...alturas) + Math.min(...alturas)) < 1e-9);
 });
 
-test("afinar e alargar: nada se solta, e a forma final é a do modelo", () => {
+test("dobra que para no meio, e dobra refeita na diagonal: a folha não se solta", () => {
   const { quadros } = montar(RIFLE);
-  for (const acao of ["afinar", "alargar"]) {
-    const q = quadros.find((x) => x.acao === acao)!;
+  const parciais = quadros.filter((x) => x.acao === "dobrar" && x.aproximado);
+  assert.equal(parciais.length, 3);
+  for (const q of parciais) {
     for (let k = 0; k <= 4; k++) {
       const cantos = new Map<string, number[]>();
       for (const f of q.faces) {
@@ -257,25 +258,25 @@ test("afinar e alargar: nada se solta, e a forma final é a do modelo", () => {
           const v = mover(q.movimentos, f.movimento, aplicar(f.m, p), k / 4);
           const nome = p.map((x) => x.toFixed(4)).join();
           const outro = cantos.get(nome) ?? v;
-          assert.ok(Math.hypot(...v.map((x, i) => x - outro[i])) < 1e-6, `${acao}: a folha se soltou`);
+          assert.ok(Math.hypot(...v.map((x, i) => x - outro[i])) < 1e-6, `passo ${q.passo}: a folha se soltou`);
           cantos.set(nome, [...v]);
         }
       }
     }
   }
   // Na ponta, a coronha abre até 1/8 da folha: o dobro do corpo.
-  const pontos = fim(quadros.find((x) => x.acao === "alargar")!).flat();
+  const pontos = fim(parciais.at(-1)!).flat();
   const baixo = Math.min(...pontos.map((p) => p[1]));
   const x = pontos.filter((p) => p[1] < baixo + 1e-6).map((p) => p[0]);
   quase([Math.max(...x) - Math.min(...x), 0], [1 / 8, 0]);
-  assert.match(erro(RIFLE + `  - n: 20\n    fazer:\n      - dobrar: { linha: metade, mover: canto.sup_dir, camadas: todas }\n`), /não dá para dobrar mais nada/);
+  assert.match(erro(RIFLE.replace("mover: { em: boca, a: 0% }, camadas: todas, entre: [7%, 27%]", "mover: { em: boca, a: 0% }, camadas: todas, entre: [7%, 9%]")), /"entre" é curto demais/);
 });
 
 test("camadas: ponta avisa quando o lado não combina", () => {
   assert.match(erro(RIFLE.replace("angulo: 45 }, mover: canto.inf_esq, camadas: ponta, lado: fora", "angulo: 45 }, mover: canto.inf_esq, camadas: ponta")), /use "lado: fora"/);
   assert.match(erro(RIFLE.replace("angulo: -45 }, mover: canto.inf_esq, camadas: ponta", "angulo: -45 }, mover: canto.inf_esq, camadas: ponta, lado: fora")), /use "lado: dentro"/);
   assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: centro, camadas: ponta }")), /só funciona em "dobrar" e "reversa"/);
-  assert.match(erro(RIFLE.replace("aba: luneta_2", "aba: metade")), /precisa ser uma ponta/);
+  assert.match(erro(RIFLE.replace("aba: luneta", "aba: metade")), /precisa ser uma ponta/);
 });
 
 test("gato: os dois colapsos têm movimento exato e terminam onde o PDF mostra", () => {

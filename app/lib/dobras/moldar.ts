@@ -1,13 +1,12 @@
 import { levarTriangulo, type V } from "./movimento";
 import { ErroDobra, dividir, fronteira, lugar, type Face, type Plano } from "./papel";
-import { EPS, aoLongo, aplicar, area, compor, distancia, menos, normal, retaPor, soma, tamanho, type Matriz, type P } from "./plano";
+import { EPS, aoLongo, aplicar, area, compor, distancia, normal, retaPor, soma, type Matriz, type P, type Reta } from "./plano";
 import type { Movimento } from "./roteiro";
 
-// Dá a forma final a uma ponta que é uma tira: "afinar" dobra o meio dela em
-// três, e "alargar" refaz a dobra da lombada na diagonal.
+// Dobras que não atravessam o papel de beirada a beirada.
 //
 // A folha é cortada em triângulos, e cada um vai para o seu lugar. As dobras são
-// exatas. Só o papel da passagem, entre a parte larga e a fina, estica um pouco.
+// exatas. Só o papel em volta das pontas da dobra estica um pouco.
 
 const MOMENTOS = 16;
 
@@ -29,7 +28,7 @@ function deformar(faces: Face[], ficam: Face[], pedacos: (f: Face) => Pedaco[]) 
       for (const r of resto) {
         let dentro: Face | null = r;
         for (let i = 0; i < cantos.length && dentro; i++) {
-          const [a, b]: (Face | null)[] = dividir(dentro, retaPor(cantos[i], cantos[(i + 1) % cantos.length]));
+          const [a, b]: (Face | null)[] = dividir(dentro, retaPor(cantos[i], cantos[(i + 1) % cantos.length]), 1e-10);
           const [meu, outro] = s === 1 ? [a, b] : [b, a];
           if (outro) fora.push(outro);
           dentro = meu;
@@ -67,55 +66,45 @@ function medir({ movem, reta, sentido }: Plano) {
   return { h0, h1, largura: h1 - h0, comprimento, em: (s: number, x: number): P => soma(soma(reta.p, reta.d, x), n, s) };
 }
 
-// Dobra a tira em três: um terço vem para a frente e o outro vai para trás. A
-// ponta continua larga, num quadrado, e os cantos dela dobram para trás.
-export function afinar(plano: Plano, cantos: number) {
-  const { h0, largura: L, comprimento, em } = medir(plano);
-  const t = L / 3;
-  const fim = comprimento - L;
-  if (fim - 2 * t < EPS) throw new ErroDobra("não sobra papel para afinar entre a linha e a ponta");
-  const camadas = plano.movem.map((f) => f.camada);
+// Uma dobra comum que não vai de beirada a beirada: ela para em dois pontos, e
+// nas pontas o papel se ajeita num triângulo.
+export function dobrarEntre(faces: Face[], reta: Reta, sentido: 1 | -1, [a, b]: P, tipo: "vale" | "montanha") {
+  const n = soma([0, 0], normal(reta.d), sentido);
+  const em = (t: number, h: number): P => soma(soma(reta.p, reta.d, t), n, h);
+  const pega = (f: Face) => {
+    const p = lugar(f).map((x) => [aoLongo(reta, x), distancia(reta, x) * sentido]);
+    return Math.max(...p.map((x) => x[1])) > EPS * 10 && Math.max(...p.map((x) => x[0])) > a + EPS && Math.min(...p.map((x) => x[0])) < b - EPS;
+  };
+  const movem = faces.filter(pega);
+  if (!movem.length) throw new ErroDobra("a dobra não passa por nenhum papel");
+  const altura = Math.max(
+    ...movem.flatMap((f) => {
+      const meio = dividir(f, { p: em(a, 0), d: n }).flatMap((x) => (x ? dividir(x, { p: em(b, 0), d: n }) : []));
+      return meio.flatMap((x) => (x && lugar(x).every((p) => aoLongo(reta, p) > a - EPS * 10 && aoLongo(reta, p) < b + EPS * 10) ? lugar(x).map((p) => distancia(reta, p) * sentido) : []));
+    })
+  );
+  if (b - a < 2 * altura + EPS) throw new ErroDobra('"entre" é curto demais para a largura do papel que dobra');
+  const camadas = faces.map((f) => f.camada);
   const [baixo, alto] = [Math.min(...camadas), Math.max(...camadas)];
-  const frente = (c: number) => alto + 1 + (alto - c) / (alto - baixo + 1);
-  const tras = (c: number) => baixo - 1 - (c - baixo) / (alto - baixo + 1);
-
-  const pedacos: Pedaco[] = [];
-  for (const lado of [1, -1] as const) {
-    // De fora para dentro: a beirada, e a linha do terço, em que ela gira.
-    const beira = lado === 1 ? h0 + L : h0;
-    const eixo = beira - lado * t;
-    const gira = (s: number) => (k: number): V => {
-      const a = k * Math.PI;
-      const [x, y] = em(s, eixo + lado * t * Math.cos(a));
-      return [x, y, lado * t * Math.sin(a)];
-    };
-    const camada = lado === 1 ? frente : tras;
-    const por = (de: [P, P, P], movel: boolean[], s: number[], resto?: P[]) =>
-      pedacos.push({ de, resto, camada, em: (k) => de.map((p, i) => (movel[i] ? gira(s[i])(k) : chato(p))) as [V, V, V] });
-    const [a, b] = [t, fim - t];
-    por([em(a, eixo), em(b, eixo), em(b, beira)], [false, false, true], [a, b, b], [em(a, beira)]);
-    // A passagem: a beirada desce da parte larga até a parte fina.
-    por([em(0, beira), em(a, eixo), em(a, beira)], [false, false, true], [0, a, a]);
-    por([em(fim, beira), em(b, eixo), em(b, beira)], [false, false, true], [fim, b, b]);
-    const c = L * cantos;
-    if (!c) continue;
-    const [q, v, w] = [em(comprimento, beira), em(comprimento - c, beira), em(comprimento, beira - lado * c)];
-    const m = soma(v, menos(w, v), 0.5);
-    pedacos.push({
-      de: [v, w, q],
-      camada: tras,
-      em: (k) => {
-        const [x, y] = soma(m, menos(q, m), Math.cos(k * Math.PI));
-        return [chato(v), chato(w), [x, y, -tamanho(menos(q, m)) * Math.sin(k * Math.PI)]];
-      },
-    });
-  }
-  return deformar(plano.movem, plano.ficam, () => pedacos);
+  const z = tipo === "vale" ? 1 : -1;
+  const camada = (c: number) => (z === 1 ? alto + 1 + (alto - c) / (alto - baixo + 1) : baixo - 1 - (c - baixo) / (alto - baixo + 1));
+  const gira = (t: number) => (k: number): V => {
+    const [x, y] = em(t, altura * Math.cos(k * Math.PI));
+    return [x, y, z * altura * Math.sin(k * Math.PI)];
+  };
+  const [c, d] = [a + altura, b - altura];
+  const [gc, gd] = [gira(c), gira(d)];
+  const pedacos: Pedaco[] = [
+    { de: [em(c, 0), em(d, 0), em(d, altura)], resto: [em(c, altura)], camada, em: (k) => [chato(em(c, 0)), chato(em(d, 0)), gd(k)] },
+    { de: [em(a, altura), em(c, 0), em(c, altura)], camada, em: (k) => [chato(em(a, altura)), chato(em(c, 0)), gc(k)] },
+    { de: [em(b, altura), em(d, 0), em(d, altura)], camada, em: (k) => [chato(em(b, altura)), chato(em(d, 0)), gd(k)] },
+  ];
+  return deformar(movem, faces.filter((f) => !movem.includes(f)), () => pedacos);
 }
 
-// Refaz a dobra da lombada na diagonal. A metade da frente fica, e a de trás
-// aparece por baixo dela, cada vez mais, até a ponta.
-export function alargar(plano: Plano, quanto: number) {
+// Abre a dobra da lombada numa ponta e dobra de novo na diagonal. A metade da
+// frente fica, e a de trás aparece por baixo dela, cada vez mais, até a ponta.
+export function refazer(plano: Plano) {
   const { h0, h1, largura: L, comprimento: C, em } = medir(plano);
   const { movem, reta } = plano;
   // Na lombada se encontram a primeira e a última camada. Na outra beirada, só
@@ -128,7 +117,7 @@ export function alargar(plano: Plano, quanto: number) {
       return Math.abs(x - y) < EPS * 10 && (Math.abs(x - h0) < EPS * 10 || Math.abs(x - h1) < EPS * 10) ? [{ a, b, h: x }] : [];
     })
   );
-  if (!lombadas.length) throw new ErroDobra("esta ponta não tem lombada, e não dá para alargar");
+  if (!lombadas.length) throw new ErroDobra("esta ponta não tem lombada, e não dá para refazer a dobra");
   const maior = lombadas.reduce((x, y) => (y.a.camada - y.b.camada > x.a.camada - x.b.camada ? y : x));
   const base = maior.h;
   const cima = Math.abs(base - h0) < EPS * 10 ? 1 : -1;
@@ -139,7 +128,7 @@ export function alargar(plano: Plano, quanto: number) {
   const irma = (c: number) => ordenados.reduce((x, y) => (Math.abs(y[0] - c) < Math.abs(x[0] - c) ? y : x))[1];
 
   const ponto = (s: number, h: number) => em(s, base + cima * h);
-  const desce = L * quanto;
+  const desce = L;
   const angulo = 2 * Math.atan2(desce, C);
   const girado = (s: number, h: number) => (t: number): V => {
     const a = -angulo * t;
@@ -159,7 +148,6 @@ export function alargar(plano: Plano, quanto: number) {
     girar([C, L], [folga, L]),
     { de: [p, ponto(folga, L), ponto(0, L)], em: (t) => [preso, topo(t), chato(ponto(0, L))] },
   ];
-  if (L - desce > EPS) pedacos.push(girar([C, desce], [C, L]));
-  return deformar(movem, plano.ficam, (f) => (f.camada < meio ? pedacos : []));
+  return { ...deformar(movem, plano.ficam, (f) => (f.camada < meio ? pedacos : [])), linha: [p, ponto(C, desce)] as [P, P] };
 }
 

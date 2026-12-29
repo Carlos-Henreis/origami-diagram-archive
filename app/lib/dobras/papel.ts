@@ -39,7 +39,7 @@ export type Face = {
   // Onde a face estava no começo do movimento, e qual movimento ela faz.
   inicio?: { m: Matriz; camada: number };
   movimento?: number;
-  // Já passou por "afinar" ou "alargar". As emendas entre os pedaços não são dobras.
+  // Já passou por uma dobra que para no meio do papel. As emendas entre os pedaços não são dobras.
   moldada?: boolean;
 };
 

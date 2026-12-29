@@ -94,13 +94,29 @@ export function emendar(camadas: number[], lugares: P[][], planas: [number, numb
     for (const g of vistos) for (const h of mapa.get(g)!) vistos.add(h);
     return vistos.has(ate);
   };
+  // Ao juntar dois grupos, só as ligações deles mudam.
+  const emCima = acima();
+  const embaixo = new Map([...emCima.keys()].map((g) => [g, new Set<number>()]));
+  emCima.forEach((hs, g) => hs.forEach((h) => embaixo.get(h)!.add(g)));
+  const unir = (a: number, b: number) => {
+    for (const [ida, volta] of [[emCima, embaixo], [embaixo, emCima]]) {
+      for (const h of ida.get(b)!) {
+        ida.get(a)!.add(h);
+        volta.get(h)!.delete(b);
+        volta.get(h)!.add(a);
+      }
+    }
+    emCima.delete(b);
+    embaixo.delete(b);
+  };
   for (const [i, j] of planas) {
     const [a, b] = [grupo[i], grupo[j]];
     if (a === b) continue;
-    const mapa = acima();
+    const mapa = emCima;
     // Se há papel entre as duas, elas não podem ficar na mesma altura.
     if (chega(a, b, mapa) || chega(b, a, mapa)) continue;
     grupo.forEach((g, k) => g === b && (grupo[k] = a));
+    unir(a, b);
   }
 
   const mapa = acima();

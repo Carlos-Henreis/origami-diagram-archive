@@ -166,6 +166,8 @@ export class Lugares {
   }
 
   linha(valor: unknown, faces: Face[]): Segmento {
+    // De um ponto a outro, para marcar um lugar entre os dois.
+    if (Array.isArray(valor)) return [this.ponto(valor[0], faces), this.ponto(valor[1], faces)];
     const r = this.achar(valor, faces);
     if ("ponto" in r) throw new ErroDobra(`"${valor}" é um ponto, e aqui precisa ser uma linha`);
     return r.linha;

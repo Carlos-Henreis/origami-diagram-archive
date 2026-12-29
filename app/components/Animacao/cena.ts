@@ -61,8 +61,6 @@ const DURACAO: Record<Quadro["acao"], number> = {
   levantar: 4,
   arredondar: 2.4,
   enrolar: 2.8,
-  afinar: 3.6,
-  alargar: 3.2,
   tubo: 3.2,
   desenhar: 2.5,
 };

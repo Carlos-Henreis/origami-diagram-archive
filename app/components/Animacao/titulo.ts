@@ -28,8 +28,6 @@ export function titulo({ acao, tipo }: Quadro) {
   if (acao === "levantar") return "Raise the side and close the ends";
   if (acao === "arredondar") return "Shape the rim into an oval";
   if (acao === "enrolar") return "Roll the rim inwards";
-  if (acao === "afinar") return "Fold in thirds to make it thin";
-  if (acao === "alargar") return "Refold the edge at an angle";
   if (acao === "tubo") return "Open the point into a tube";
   if (acao === "armar_caixa") return "Open the box and flatten the bottom";
   if (acao === "armar_barco") return "Pull the points apart";
