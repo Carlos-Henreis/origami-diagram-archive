@@ -1,4 +1,4 @@
-# Rifle de papel, design creditado a Stephen Ha. Papel quadrado, 14 passos.
+# Rifle de papel, design creditado a Stephen Ha. Papel quadrado, 19 passos.
 # Os dois "V" do passo 5 vêm do desenho e das fotos do Carlos.
 papel: { proporcao: "1:1", em_cima: lado, frente: "#ffffff", verso: "#d9722e" }
 cena: { fundo: "#26282d" }
@@ -23,8 +23,15 @@ passos:
       - vincar: { levar: borda.topo, ate: h6, nome: h3 }
       - vincar: { levar: borda.base, ate: h2, nome: h5 }
       - vincar: { levar: borda.base, ate: h6, nome: h7 }
-      # Uma marca só na beirada: é onde a ponta da luneta dobra.
-      - vincar: { levar: canto.inf_esq, ate: borda.esquerda x h7, trecho: [borda.esquerda, v1], nome: marca }
+      # Marcas curtas, só nas beiradas, para as dobras do fim.
+      - vincar: { levar: canto.inf_esq, ate: borda.esquerda x h7, trecho: [borda.esquerda, v1], nome: luneta_fim }
+      - vincar: { levar: h2, ate: h3, trecho: [borda.esquerda, v1], nome: coronha_meio }
+      - vincar: { levar: canto.inf_dir, ate: borda.direita x h7, trecho: [v7, borda.direita], nome: cano_fim }
+      - vincar: { levar: h5, ate: h6, trecho: [v7, borda.direita], nome: cano_inicio }
+      - vincar: { levar: canto.sup_dir, ate: borda.direita x h1, trecho: [v7, borda.direita], nome: cabo_fim }
+      - vincar: { levar: h1, ate: h2, trecho: [v7, borda.direita], nome: cabo_desce }
+      - vincar: { levar: h2, ate: h3, trecho: [v7, borda.direita], nome: cabo_meio }
+      - vincar: { levar: h2, ate: cabo_meio, trecho: [v7, borda.direita], nome: cabo_volta }
   - n: 4
     texto: Pleat in eighths and unfold, in both directions.
     fazer:
@@ -98,22 +105,43 @@ passos:
   - n: 10
     texto: Tuck the tip inside, then wrap the point back around the post.
     fazer:
-      - reversa: { linha: { por: borda.esquerda x marca, angulo: 0 }, mover: canto.inf_esq, camadas: ponta }
+      - reversa: { linha: { por: borda.esquerda x luneta_fim, angulo: 0 }, mover: canto.inf_esq, camadas: ponta }
       - reversa: { linha: { por: v1 x h6, angulo: 0 }, mover: canto.inf_esq, camadas: ponta, lado: fora }
   - n: 11
     texto: Tuck in the tip of the barrel.
     fazer:
-      - reversa: { linha: { por: v7 x h7, angulo: 0 }, mover: canto.inf_dir, camadas: ponta }
+      - reversa: { linha: { por: borda.direita x cano_fim, angulo: 0 }, mover: canto.inf_dir, camadas: ponta }
   - n: 12
-    texto: Outside reverse fold the outer point down and tuck in its tip to form the grip.
+    texto: Outside reverse fold the outer point back over the body.
     fazer:
-      - reversa: { linha: { por: h2 x metade, angulo: -45 }, mover: canto.sup_dir, camadas: ponta, lado: fora, nome: cabo }
-      - reversa: { linha: { por: v7 x h1, angulo: 90 }, mover: canto.sup_dir, camadas: ponta }
+      - reversa: { linha: { por: borda.direita x h3, angulo: 0 }, mover: canto.sup_dir, camadas: ponta, lado: fora }
   - n: 13
+    texto: Outside reverse fold the stock back and then forward again, to shorten it.
+    fazer:
+      - reversa: { linha: { por: borda.esquerda x coronha_meio, angulo: 0 }, mover: canto.sup_esq, camadas: ponta, lado: fora }
+      - reversa: { linha: { por: borda.esquerda x h2, angulo: 0 }, mover: canto.sup_esq, camadas: ponta, lado: fora }
+  - n: 14
+    texto: Outside reverse fold the outer point again so it slopes down.
+    fazer:
+      - reversa: { linha: { por: borda.direita x cabo_volta, angulo: 13 }, mover: canto.sup_dir, camadas: ponta, lado: fora }
+  - n: 15
+    texto: Outside reverse fold it down to form the grip, and tuck in the tip.
+    fazer:
+      - reversa: { linha: { por: borda.direita x cabo_desce, angulo: -27 }, mover: canto.sup_dir, camadas: ponta, lado: fora, nome: cabo }
+      - reversa: { linha: { por: borda.direita x cabo_fim, angulo: 100 }, mover: canto.sup_dir, camadas: ponta }
+  - n: 16
+    texto: Fold the barrel in thirds, one valley and one mountain, and fold back the corners of the muzzle.
+    fazer:
+      - afinar: { linha: { por: borda.direita x cano_inicio, angulo: 0 }, mover: canto.inf_dir, cantos: 30% }
+  - n: 17
+    texto: Refold the bottom of the stock at an angle, so the end opens wide.
+    fazer:
+      - alargar: { linha: { por: borda.esquerda x h2, angulo: 0 }, mover: canto.sup_esq }
+  - n: 18
     texto: Turn the model.
     fazer:
       - girar: { angulo: 90 }
-  - n: 14
+  - n: 19
     texto: Open the scope into a tube.
     fazer:
       - tubo: { aba: luneta_2 }

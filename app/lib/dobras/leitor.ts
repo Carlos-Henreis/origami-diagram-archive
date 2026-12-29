@@ -342,6 +342,11 @@ class Leitor {
       this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
       if (campos.abrindo !== undefined) this.lista(campos.abrindo, [...aqui, "abrindo"]);
     }
+    if (operacao === "afinar" || operacao === "alargar") {
+      this.exigir(campos, "linha", aqui, () => {});
+      this.exigir(campos, "mover", aqui, () => {});
+      if (campos.cantos !== undefined && !lerPorcentagem(campos.cantos)) this.erro([...aqui, "cantos"], '"cantos" deve ser uma porcentagem acima de 0%, como 30%');
+    }
     if (operacao === "tubo") this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
     if (operacao === "achatar" && campos.aba !== undefined) {
       this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));

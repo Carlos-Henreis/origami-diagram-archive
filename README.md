@@ -29,7 +29,7 @@ npm run animacoes   # confere todos os arquivos e mostra o passo e a linha de ca
 npm test            # testes do leitor e da geometria
 ```
 
-Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega, ou numa aba de duas camadas), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `posicionar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `armar_caixa`, `levantar`, `arredondar`, `enrolar`, `tubo`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
+Para escrever e testar, abra `/origami-cad`: o texto fica de um lado e a animação do outro. O autocompletar sai de `operacoes.ts`, a mesma lista que o leitor usa. O motor lê o arquivo (`leitor.ts`), calcula as dobras (`roteiro.ts`) no servidor, ou no navegador no caso do `/origami-cad`, e a tela só desenha (`app/components/Animacao`). Ele anima `vincar`, `dobrar`, `prega`, `puxar`, `achatar` (no canto de uma prega, ou numa aba de duas camadas), `colapsar`, `reversa`, `afundar` (num canto com uma beirada aberta), `cortar`, `juntar`, `posicionar`, `encaixar`, `inflar`, `marcar`, `desdobrar`, `abrir`, `armar_barco`, `armar_caixa`, `levantar`, `arredondar`, `enrolar`, `afinar`, `alargar`, `tubo`, `virar`, `girar`, `ampliar`, `repetir` e `desenhar`, e para antes do primeiro passo com outra operação.
 
 `camadas` conta a partir da frente. Para dobrar só o papel de trás, escreva `camadas: 3 de tras`: ele vem para a frente por baixo das abas, que levantam para dar passagem. O papel solto que está guardado entre as camadas que se movem vai junto com elas, sem precisar contar.
 
@@ -61,7 +61,11 @@ As paredes curvas usam a mesma malha do `inflar`, e o fundo continua em faces pl
 
 `tubo: { aba: luneta, quanto: 100% }` abre num tubo uma ponta que foi feita com `reversa` e `camadas: ponta` (`tubo.ts`). As duas metades arqueiam em facetas planas, então o papel não estica. Com 100% o tubo fecha redondo. Depois dele o modelo está aberto, e não dá para dobrar mais nada.
 
-`app/lib/dobras/exemplos/rifle.yaml` usa as três. Ele é um modelo de teste, e não aparece no site.
+`afinar: { linha: { por: h5.dir, angulo: 0 }, mover: canto.inf_dir, cantos: 30% }` dobra em três a ponta que passa da linha, um terço em vale e o outro em montanha. A ponta continua larga, num quadrado, e `cantos` dobra os cantos dela para trás. Só o papel da passagem entre a parte larga e a fina estica.
+
+`alargar: { linha: { por: h2.esq, angulo: 0 }, mover: canto.sup_esq, quanto: 100% }` refaz a lombada na diagonal, da linha até a ponta. Com 100%, a ponta abre até o dobro da largura. As duas ficam em `moldar.ts` e dão a forma final: depois delas só entram `virar`, `girar`, `ampliar`, `tubo` e `desenhar`.
+
+`app/lib/dobras/exemplos/rifle.yaml` usa todas elas. Ele é um modelo de teste, e não aparece no site.
 
 `colapsar` fecha cada vinco em todas as camadas por onde ele passou. Com muitos vincos, o movimento é exato até onde o papel rígido deixa, e no resto o papel cede um pouco e a tela avisa que é aproximado.
 

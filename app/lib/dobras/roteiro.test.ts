@@ -211,7 +211,7 @@ test("rifle: as pontas guardadas uma na outra viram sozinhas, para dentro e para
   const { quadros, paraEm } = montar(RIFLE);
   assert.equal(paraEm, undefined);
   const reversas = quadros.filter((q) => q.acao === "reversa");
-  assert.equal(reversas.length, 7);
+  assert.equal(reversas.length, 11);
   for (const q of reversas) {
     // Termina plano, com o papel inteiro, e cada camada em um lugar só.
     const lugares = fim(q);
@@ -222,9 +222,9 @@ test("rifle: as pontas guardadas uma na outra viram sozinhas, para dentro e para
       })
     );
   }
-  // O corpo tem 1/16 da folha de largura. A luneta sobe 1/8 acima dele e a empunhadura desce 1/8.
-  const [x0, x1, y0, y1] = caixa(fim(reversas.at(-1)!));
-  quase([x1 - x0, y1 - y0], [5 / 16, 7 / 8]);
+  // A tira tem uma folha de comprimento. A ponta do cano tira 1/16, e a prega da coronha, 1/8.
+  const [, , y0, y1] = caixa(fim(reversas.at(-1)!));
+  quase([y1 - y0, 0], [13 / 16, 0]);
 });
 
 test("tubo: o papel não estica, e a tira fechada vira um cilindro", () => {
@@ -232,7 +232,7 @@ test("tubo: o papel não estica, e a tira fechada vira um cilindro", () => {
   assert.equal(q.acao, "tubo");
   const alturas: number[] = [];
   for (let k = 0; k <= 8; k++) {
-    for (const f of q.faces) {
+    for (const f of q.faces.filter((f) => f.movimento !== undefined)) {
       const v = f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), k / 8));
       f.o.forEach((a, i) => f.o.forEach((b, j) => {
         const real = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -244,6 +244,31 @@ test("tubo: o papel não estica, e a tira fechada vira um cilindro", () => {
   // Duas voltas de 1/16: o diâmetro fica perto de 1/8 dividido por pi.
   assert.ok(Math.abs(Math.max(...alturas) - Math.min(...alturas) - 1 / 8 / Math.PI) < 2e-3);
   assert.ok(Math.abs(Math.max(...alturas) + Math.min(...alturas)) < 1e-9);
+});
+
+test("afinar e alargar: nada se solta, e a forma final é a do modelo", () => {
+  const { quadros } = montar(RIFLE);
+  for (const acao of ["afinar", "alargar"]) {
+    const q = quadros.find((x) => x.acao === acao)!;
+    for (let k = 0; k <= 4; k++) {
+      const cantos = new Map<string, number[]>();
+      for (const f of q.faces) {
+        for (const p of f.o) {
+          const v = mover(q.movimentos, f.movimento, aplicar(f.m, p), k / 4);
+          const nome = p.map((x) => x.toFixed(4)).join();
+          const outro = cantos.get(nome) ?? v;
+          assert.ok(Math.hypot(...v.map((x, i) => x - outro[i])) < 1e-6, `${acao}: a folha se soltou`);
+          cantos.set(nome, [...v]);
+        }
+      }
+    }
+  }
+  // Na ponta, a coronha abre até 1/8 da folha: o dobro do corpo.
+  const pontos = fim(quadros.find((x) => x.acao === "alargar")!).flat();
+  const baixo = Math.min(...pontos.map((p) => p[1]));
+  const x = pontos.filter((p) => p[1] < baixo + 1e-6).map((p) => p[0]);
+  quase([Math.max(...x) - Math.min(...x), 0], [1 / 8, 0]);
+  assert.match(erro(RIFLE + `  - n: 20\n    fazer:\n      - dobrar: { linha: metade, mover: canto.sup_dir, camadas: todas }\n`), /não dá para dobrar mais nada/);
 });
 
 test("camadas: ponta avisa quando o lado não combina", () => {

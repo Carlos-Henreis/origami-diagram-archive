@@ -39,6 +39,8 @@ export type Face = {
   // Onde a face estava no começo do movimento, e qual movimento ela faz.
   inicio?: { m: Matriz; camada: number };
   movimento?: number;
+  // Já passou por "afinar" ou "alargar". As emendas entre os pedaços não são dobras.
+  moldada?: boolean;
 };
 
 export class ErroDobra extends Error {}
@@ -53,6 +55,8 @@ export type Escolha = {
   // Em "camadas: ponta", um ponto da folha aberta: só dobra o papel preso a ele,
   // do lado que se move, mesmo que esteja guardado dentro de outra ponta.
   ponta?: P;
+  // Só separa a ponta, sem dobrar. A linha pode estar em cima de uma dobra.
+  solta?: boolean;
   // Só dobra esta peça.
   peca?: string;
   destino?: [number, number];
@@ -103,10 +107,27 @@ export function trechoNaReta(f: Face, reta: Reta): P | null {
 
 const comum = (a: P, b: P) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > EPS * 10;
 
+// As caixas dos dois polígonos nem se encostam? É o caso da maioria dos pares.
+const caixas = new WeakMap<P[], [number, number, number, number]>();
+function caixa(o: P[]) {
+  let c = caixas.get(o);
+  if (!c) {
+    c = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, y] of o) c = [Math.min(c[0], x), Math.max(c[1], x), Math.min(c[2], y), Math.max(c[3], y)];
+    caixas.set(o, c);
+  }
+  return c;
+}
+function longe(a: P[], b: P[]) {
+  const [p, q] = [caixa(a), caixa(b)];
+  const folga = EPS * 100;
+  return p[0] > q[1] + folga || q[0] > p[1] + folga || p[2] > q[3] + folga || q[2] > p[3] + folga;
+}
+
 // O trecho em que as duas faces se encostam na folha aberta.
 export function fronteira(a: Face, b: Face): Segmento | null {
   // Peças cortadas não se prendem mais.
-  if (a.peca !== b.peca) return null;
+  if (a.peca !== b.peca || longe(a.o, b.o)) return null;
   for (const [i, p] of a.o.entries()) {
     const d = menos(a.o[(i + 1) % a.o.length], p);
     const t = tamanho(d);
@@ -204,6 +225,17 @@ export function planejar(
       });
     }
     sementes = ligacoes.filter((l) => grupo.has(l.i));
+    if (escolha.solta && grupo.size) {
+      return {
+        reta,
+        sentido,
+        tipo,
+        movem: [...grupo].map((i) => partes[i].move!),
+        ficam: partes.flatMap((p, i) => (grupo.has(i) ? (p.fica ? [p.fica] : []) : [p.f])),
+        vinco: [],
+        vincoNaFolha: [],
+      };
+    }
     if (!sementes.length) throw new ErroDobra("a dobra não passa por esta ponta");
   } else if (aba !== undefined) {
     sementes = ligacoes.filter((l) => faces[l.i].abas.includes(aba));

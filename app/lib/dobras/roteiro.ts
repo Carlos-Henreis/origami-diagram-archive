@@ -42,6 +42,7 @@ import {
 import { abrirPassagem } from "./passagem";
 import { copiar, cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, planta, posicionar, reunir, travar, virarPeca, type Lugar as LugarDaPeca } from "./pecas";
 import { reversa, type Jeito } from "./reversa";
+import { afinar, alargar } from "./moldar";
 import { tubo } from "./tubo";
 import { ANIMADAS, contador } from "./operacoes";
 import { afiar, ate, encherDeAr, lembrar, marcarVincos, paraTela, soprar, type Abrindo, type Bolsa, type Malha } from "./soprar";
@@ -79,7 +80,7 @@ export type Quadro = {
   // O nome da parte, num modelo de peças diferentes.
   parte?: string;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "copiar" | "reunir" | "posicionar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "tubo" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "copiar" | "reunir" | "posicionar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "afinar" | "alargar" | "tubo" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -139,7 +140,7 @@ type Mapa = Record<string, unknown>;
 
 const trocarLado = (nome: string) => nome.replace(/_(esq|dir)$/, (_, l) => (l === "esq" ? "_dir" : "_esq"));
 
-const assentar = ({ o, m, camada, abas, peca, pregas }: Face): Face => ({ o, m, camada, abas, peca, pregas });
+const assentar = ({ o, m, camada, abas, peca, pregas, moldada }: Face): Face => ({ o, m, camada, abas, peca, pregas, ...(moldada && { moldada }) });
 const VIRAR: Record<string, Matriz> = {
   horizontal: [-1, 0, 0, 1, 0, 0],
   vertical: [1, 0, 0, -1, 0, 0],
@@ -171,6 +172,8 @@ class Montador {
   // As dobras que "desdobrar" ainda pode voltar.
   private voltas: Volta[] = [];
   private aberto = false;
+  // Depois de "afinar" ou "alargar" o papel não está mais nos vincos exatos.
+  private moldado = false;
   // A cesta que está sendo montada, depois da primeira parede em pé.
   private cesta?: Cesta;
 
@@ -209,6 +212,10 @@ class Montador {
     if (this.bolsa) return this.depoisDeInflar(operacao, campos, mapa);
     if (operacao === "levantar" || operacao === "arredondar" || operacao === "enrolar") return this.armarCesta(operacao, mapa);
     if (this.aberto) throw new ErroDobra('o modelo está aberto, em pé, e não dá para dobrar mais nada');
+    if (operacao === "afinar" || operacao === "alargar") return this.moldar(operacao, mapa);
+    if (this.moldado && !["virar", "girar", "ampliar", "tubo", "desenhar"].includes(operacao)) {
+      throw new ErroDobra('"afinar" e "alargar" dão a forma final. Depois deles, só dá para usar "virar", "girar" e "tubo"');
+    }
     if (operacao === "desdobrar") return this.desdobrar(campos);
     if (operacao === "abrir") return this.abrir(mapa);
     if (operacao === "armar_barco") return this.armarBarco(mapa);
@@ -270,7 +277,8 @@ class Montador {
     faces.forEach((a, i) => {
       for (let j = i + 1; j < faces.length; j++) {
         const b = faces[j];
-        const dobradas = [!mesmaMatriz(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), !mesmaMatriz(a.m, b.m)];
+        const dobrada = (m: Matriz, n: Matriz) => !mesmaMatriz(m, n) && !(a.moldada && b.moldada && lado(m) === lado(n));
+        const dobradas = [dobrada(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), dobrada(a.m, b.m)];
         const s = fronteira(a, b);
         if (!s) continue;
         dobradas.forEach((d, k) => {
@@ -665,6 +673,16 @@ class Montador {
     this.vincos.push(...r.vinco.map(([, a, b]): Segmento => [a, b]));
     this.voltas.push({ nomes: [], operacao: "abrir", antes: [], z: 1 });
     this.parar(r.faces);
+  }
+
+  private moldar(operacao: "afinar" | "alargar", campos: Mapa) {
+    const { reta, sentido } = this.onde(campos);
+    const plano = planejar(this.faces, reta, sentido, "montanha", { camadas: "ponta", ponta: this.lugares.pontoNaFolha(campos.mover), solta: true });
+    const parte = (v: unknown, padrao: number) => (v === undefined ? padrao : parseFloat(String(v)) / 100);
+    const r = operacao === "afinar" ? afinar(plano, Math.min(0.5, parte(campos.cantos, 0))) : alargar(plano, Math.min(1, parte(campos.quanto, 1)));
+    this.quadro(operacao, r.faces, { movimentos: r.movimentos, aproximado: true });
+    this.parar(r.faces);
+    this.moldado = true;
   }
 
   private tubo(campos: Mapa) {

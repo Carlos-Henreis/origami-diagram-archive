@@ -1,6 +1,10 @@
 import { mover } from "./movimento";
 import { aplicar, area, sobrepoe, type P } from "./plano";
-import type { Roteiro } from "./roteiro";
+import type { Quadro, Roteiro } from "./roteiro";
+
+// Distância entre camadas: perto da espessura de um papel fino, e o bastante
+// para uma face não piscar por cima da outra.
+export const ESPESSURA = 0.0003;
 
 // Troca a ordem das camadas pela altura em que cada uma assenta. O número de
 // ordem conta o modelo inteiro, então uma aba com pouco papel embaixo ficaria
@@ -10,15 +14,37 @@ export function assentarCamadas(roteiro: Roteiro): Roteiro {
     ...roteiro,
     quadros: roteiro.quadros.map(({ planas, ...q }) => {
       if (q.malha) return q;
-      const [antes, depois] = [0, q.parcial ? 0 : 1].map((k) => {
+      const conta = (k: 0 | 1) => {
         const lugares = q.faces.map((f) => f.o.map((p): P => {
           const [x, y] = mover(q.movimentos, f.movimento, aplicar(f.m, p), k);
           return [x, y];
         }));
         return emendar(q.faces.map((f) => f.camadas[k]), lugares, planas?.[k] ?? []);
-      });
+      };
+      const antes = conta(0);
+      // Se nada muda de lugar, a conta é a mesma.
+      const igual = q.parcial || (!q.movimentos.length && q.faces.every((f) => f.camadas[0] === f.camadas[1]));
+      const depois = igual ? antes : conta(1);
+      if (q.acao === "tubo") return centrar({ ...q, faces: q.faces.map((f, i) => ({ ...f, camadas: [antes[i], antes[i]] as [number, number] })) });
       return { ...q, faces: q.faces.map((f, i) => ({ ...f, camadas: [q.erguido ? f.camadas[0] : antes[i], q.armado ? f.camadas[1] : depois[i]] as [number, number] })) };
     }),
+  };
+}
+
+// Num tubo, as camadas contam a partir do meio dele, e não do meio do modelo.
+// Senão a parede do tubo ganharia a espessura do corpo inteiro.
+function centrar(q: Quadro): Quadro {
+  const frente = q.movimentos.length / 2;
+  const camadas = (s: boolean) => q.faces.flatMap((f) => (f.movimento !== undefined && f.movimento < frente === s ? [f.camadas[0]] : []));
+  const meio = (Math.min(...camadas(true)) + Math.max(...camadas(false))) / 2;
+  return {
+    ...q,
+    faces: q.faces.map((f) => (f.movimento === undefined ? f : { ...f, camadas: [f.camadas[0], f.camadas[0] - meio] as [number, number] })),
+    movimentos: q.movimentos.map((m) =>
+      m.tipo === "chaves"
+        ? { ...m, chaves: m.chaves.map((c, i) => c.map((v, k) => (k === 11 ? v + (meio * ESPESSURA * i) / (m.chaves.length - 1) : v))) }
+        : m
+    ),
   };
 }
 
@@ -70,9 +96,10 @@ export function emendar(camadas: number[], lugares: P[][], planas: [number, numb
   };
   for (const [i, j] of planas) {
     const [a, b] = [grupo[i], grupo[j]];
+    if (a === b) continue;
     const mapa = acima();
     // Se há papel entre as duas, elas não podem ficar na mesma altura.
-    if (a === b || chega(a, b, mapa) || chega(b, a, mapa)) continue;
+    if (chega(a, b, mapa) || chega(b, a, mapa)) continue;
     grupo.forEach((g, k) => g === b && (grupo[k] = a));
   }
 
