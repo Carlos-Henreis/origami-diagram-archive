@@ -32,11 +32,12 @@ export const CAMPOS: Record<string, string[] | null> = {
   levantar: ["linha", "barra"],
   arredondar: ["quanto"],
   enrolar: ["linha"],
+  tubo: ["aba", "quanto"],
 };
 
 // As que o motor já sabe animar.
 export const ANIMADAS = new Set([
-  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "posicionar", "encaixar", "inflar", "marcar", "desdobrar", "abrir", "armar_barco", "armar_caixa", "levantar", "arredondar", "enrolar", "repetir", "desenhar",
+  "vincar", "dobrar", "prega", "virar", "girar", "ampliar", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "posicionar", "encaixar", "inflar", "marcar", "desdobrar", "abrir", "armar_barco", "armar_caixa", "levantar", "arredondar", "enrolar", "tubo", "repetir", "desenhar",
 ]);
 
 // Quando os passos de outra parte recomeçam do 1, soma 100 para cada um continuar único.

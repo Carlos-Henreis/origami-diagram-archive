@@ -12,6 +12,7 @@ import {
   mesmaReta,
   normal,
   retaPor,
+  sobrepoe,
   soma,
   tamanho,
   unitario,
@@ -79,7 +80,15 @@ const marca = (f: Face) => f.abas.filter((x) => x.startsWith("#"));
 // As duas metades de uma ponta que já foi invertida.
 const metades = (a: Face, b: Face) => marca(a).some((x) => marca(b).includes(x.endsWith("+") ? x.slice(0, -1) + "-" : x.slice(0, -1) + "+"));
 
-export function reversa(plano: Plano, todas: boolean, afundando = false) {
+// "todas" abre o modelo inteiro. "fora" vira a ponta por cima do corpo, que fica
+// guardado dentro dela. "ponta" inverte só uma das pontas guardadas uma na outra.
+// "nome" batiza a ponta que virou.
+export type Jeito = { todas: boolean; afundando?: boolean; fora?: boolean; ponta?: boolean; nome?: string };
+
+// Quanto a ponta abre sozinha, quando o corpo está preso e não abre com ela.
+const FOLGA = (20 * Math.PI) / 180;
+
+export function reversa(plano: Plano, { todas, afundando = false, fora = false, ponta = false, nome: batismo }: Jeito) {
   const { movem, ficam, reta } = plano;
   const camadas = [...new Set(movem.map((f) => f.camada))].sort((a, b) => b - a);
   const naPonta = encontros(movem);
@@ -112,6 +121,17 @@ export function reversa(plano: Plano, todas: boolean, afundando = false) {
   const u: P = escalar(reta.d, n) > 0 ? reta.d : [-reta.d[0], -reta.d[1]];
   const beta = Math.atan2(escalar(u, n), escalar(u, v));
 
+  if (fora && beta < Math.PI / 2 - EPS) throw new ErroDobra('esta linha leva a ponta para o lado aberto do papel. Para isso, use "lado: dentro"');
+  if (ponta && !fora && beta > Math.PI / 2 + EPS) throw new ErroDobra('esta linha leva a ponta para o lado da lombada. Para isso, use "lado: fora"');
+  if (fora || ponta) {
+    // Para fora, a ponta precisa ser a de fora. Para dentro, a de dentro.
+    const noCaminho = (g: Face, s: 1 | -1) =>
+      ficam.some((f) => (fora ? (f.camada - g.camada) * s > 0 : (g.camada - f.camada) * s > 0 && (s === 1 ? f.camada > dentroDeTras : f.camada < dentroDaFrente)) && sobrepoe(lugar(f), lugar(g)));
+    if (movem.some((g) => noCaminho(g, g.camada >= dentroDaFrente ? 1 : -1))) {
+      throw new ErroDobra(fora ? "esta ponta está guardada dentro de outra, e não dá para virar para fora" : "há papel dentro desta ponta, e não dá para virar para dentro");
+    }
+  }
+
   // Quem abre para a frente e quem abre para trás.
   // Ao afundar, só abre a aba do canto: o que está ao lado dela fica parado.
   const doCanto = (f: Face) => !afundando || movem.some((g) => mesmaMatriz(f.m, g.m) && fronteira(f, g));
@@ -136,7 +156,7 @@ export function reversa(plano: Plano, todas: boolean, afundando = false) {
 
   // Pontas invertidas antes, no meio das camadas: elas acompanham a abertura.
   const antigas = juntas
-    .filter((e) => metades(e.a, e.b) && frente.has(e.a) !== frente.has(e.b))
+    .filter((e) => metades(e.a, e.b) && !naLombada(e) && frente.has(e.a) !== frente.has(e.b))
     .flatMap((e) => {
       const grupo = (f: Face) => ficam.filter((g) => frente.has(g) === frente.has(f) && marca(g).some((x) => marca(f).includes(x)));
       return [e.a, e.b].map((f) => {
@@ -176,6 +196,9 @@ export function reversa(plano: Plano, todas: boolean, afundando = false) {
   if (!todas && [...frente].some(passa)) abre = false;
 
   const maximo = abre ? ABERTURA : 0;
+  const solta = !abre && (fora || ponta);
+  // Para fora, a ponta vai pelo outro lado, em volta da lombada.
+  const volta = fora ? 2 * Math.PI : 0;
   const salto = (abertura: number, angulo: number) => 2 * Math.atan2(Math.sin(angulo) * Math.cos(abertura), Math.cos(angulo));
   const suave = (x: number) => x * x * (3 - 2 * x);
   const emPe = (d: P, abertura: number, s: 1 | -1): V => {
@@ -190,12 +213,13 @@ export function reversa(plano: Plano, todas: boolean, afundando = false) {
 
   // Um mapa por grupo de faces e por momento.
   const movimentos: { chaves: Mapa[] }[] = [];
-  const criar = (conta: (abertura: number, angulo: number) => Mapa) => {
+  const criar = (conta: (abertura: number, angulo: number) => Mapa, sozinha = false) => {
     const chaves: Mapa[] = [];
+    const limite = sozinha && solta ? FOLGA : maximo;
     for (let i = 0; i <= MOMENTOS; i++) {
       const t = i / MOMENTOS;
-      const abertura = maximo * (t < 0.3 ? suave(t / 0.3) : t < 0.6 ? 1 : suave((1 - t) / 0.4));
-      const alvo = salto(abertura, beta);
+      const abertura = limite * (t < 0.3 ? suave(t / 0.3) : t < 0.6 ? 1 : suave((1 - t) / 0.4));
+      const alvo = salto(abertura, beta) - volta;
       const m = conta(abertura, t < 0.3 ? 0 : t < 0.6 ? alvo * suave((t - 0.3) / 0.3) : alvo);
       // Só com algumas camadas, o resto do modelo fica parado e a frente abre em dobro.
       chaves.push(todas ? m : juntarMapas(giro(b, v, n, abertura), m));
@@ -238,18 +262,22 @@ export function reversa(plano: Plano, todas: boolean, afundando = false) {
   const nome = `#${Math.max(0, ...[...movem, ...ficam].flatMap(marca).map((x) => parseInt(x.slice(1)))) + 1}`;
   const pontas = ([1, -1] as const).flatMap((s) => {
     const minhas = movem.filter((f) => (s === 1 ? f.camada >= dentroDaFrente : f.camada <= dentroDeTras));
-    const i = criar((a, angulo) => levar(b, u, v, emPe(u, a, s), deitada(v, angulo)));
+    const i = criar((a, angulo) => levar(b, u, v, emPe(u, a, s), deitada(v, angulo)), true);
     // De dentro para fora, a ordem se inverte: a camada de dentro encosta no corpo.
     const ordem = [...new Set(minhas.map((f) => f.camada))].sort((x, y) => (x - y) * s);
     const passo = (dentroDaFrente - dentroDeTras) / (camadas.length + 1);
     const base = s === 1 ? dentroDaFrente : dentroDeTras;
+    // Para fora, a camada que encosta no corpo é a que estava mais longe do meio.
+    const pousos = minhas.map((f) => lugar({ ...f, m: compor(r, f.m) }));
+    const embaixo = ficam.filter((f) => pousos.some((p) => sobrepoe(p, lugar(f))));
+    const topo = Math.max(...[...minhas, ...embaixo].map((f) => f.camada * s));
     return minhas.map((f): Face => ({
       ...f,
       m: compor(r, f.m),
       inicio: { m: f.m, camada: f.camada },
       movimento: i,
-      camada: base - s * passo * (ordem.indexOf(f.camada) + 1),
-      abas: [...f.abas, nome + (s === 1 ? "+" : "-")],
+      camada: fora ? s * (topo + (ordem.length - ordem.indexOf(f.camada)) / (ordem.length + 1)) : base - s * passo * (ordem.indexOf(f.camada) + 1),
+      abas: [...f.abas, nome + (s === 1 ? "+" : "-"), ...(batismo ? [batismo] : [])],
     }));
   });
   const paradas = ficam.map((f): Face => (indices.has(f) ? { ...f, inicio: { m: f.m, camada: f.camada }, movimento: indices.get(f) } : f));

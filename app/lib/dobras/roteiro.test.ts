@@ -199,11 +199,58 @@ test("pomba: marcar o rabo não mexe nas asas", () => {
 });
 
 test("reversa: avisa quando a ponta não está presa por uma lombada", () => {
-  assert.match(erro(arquivo(QUADRADO, "reversa: { canto: canto.topo, tamanho: 20%, lado: fora, camadas: todas }")), /só funciona com "lado: dentro"/);
   const texto = readFileSync(`src/content/animations/${POMBA}/animation.yaml`, "utf8");
   assert.match(erro(arquivo(QUADRADO, "reversa: { canto: canto.topo, tamanho: 20%, camadas: todas }")), /não dá para inverter/);
   assert.match(erro(texto.replace("mover: meio.baixo, camadas: 4 }\n  - n: 6", "mover: meio.baixo, camadas: 2 }\n  - n: 6")), /passo 5, .*está presa à camada/);
   assert.match(erro(texto.replace("mover: meio.baixo, camadas: 4 }\n  - n: 6", "mover: meio.baixo, camadas: 40 }\n  - n: 6")), /passo 5, .*só há/);
+});
+
+const RIFLE = readFileSync("app/lib/dobras/exemplos/rifle.yaml", "utf8");
+
+test("rifle: as pontas guardadas uma na outra viram sozinhas, para dentro e para fora", () => {
+  const { quadros, paraEm } = montar(RIFLE);
+  assert.equal(paraEm, undefined);
+  const reversas = quadros.filter((q) => q.acao === "reversa");
+  assert.equal(reversas.length, 7);
+  for (const q of reversas) {
+    // Termina plano, com o papel inteiro, e cada camada em um lugar só.
+    const lugares = fim(q);
+    assert.ok(Math.abs(q.faces.reduce((s, f) => s + area(f.o), 0) - 1) < 1e-6, `passo ${q.passo}: a área mudou`);
+    lugares.forEach((a, i) =>
+      lugares.slice(i + 1).forEach((b, j) => {
+        assert.ok(q.faces[i].camadas[1] !== q.faces[i + 1 + j].camadas[1] || !sobrepoe(a, b), `passo ${q.passo}: duas faces na mesma camada`);
+      })
+    );
+  }
+  // O corpo tem 1/16 da folha de largura. A luneta sobe 1/8 acima dele e a empunhadura desce 1/8.
+  const [x0, x1, y0, y1] = caixa(fim(reversas.at(-1)!));
+  quase([x1 - x0, y1 - y0], [5 / 16, 7 / 8]);
+});
+
+test("tubo: o papel não estica, e a tira fechada vira um cilindro", () => {
+  const q = montar(RIFLE).quadros.at(-1)!;
+  assert.equal(q.acao, "tubo");
+  const alturas: number[] = [];
+  for (let k = 0; k <= 8; k++) {
+    for (const f of q.faces) {
+      const v = f.o.map((p) => mover(q.movimentos, f.movimento, aplicar(f.m, p), k / 8));
+      f.o.forEach((a, i) => f.o.forEach((b, j) => {
+        const real = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (i < j) assert.ok(Math.abs(Math.hypot(...v[i].map((x, l) => x - v[j][l])) - real) < 1e-6);
+      }));
+      if (k === 8) alturas.push(...v.map((p) => p[2]));
+    }
+  }
+  // Duas voltas de 1/16: o diâmetro fica perto de 1/8 dividido por pi.
+  assert.ok(Math.abs(Math.max(...alturas) - Math.min(...alturas) - 1 / 8 / Math.PI) < 2e-3);
+  assert.ok(Math.abs(Math.max(...alturas) + Math.min(...alturas)) < 1e-9);
+});
+
+test("camadas: ponta avisa quando o lado não combina", () => {
+  assert.match(erro(RIFLE.replace("angulo: 45 }, mover: canto.inf_esq, camadas: ponta, lado: fora", "angulo: 45 }, mover: canto.inf_esq, camadas: ponta")), /use "lado: fora"/);
+  assert.match(erro(RIFLE.replace("angulo: -45 }, mover: canto.inf_esq, camadas: ponta", "angulo: -45 }, mover: canto.inf_esq, camadas: ponta, lado: fora")), /use "lado: dentro"/);
+  assert.match(erro(arquivo(QUADRADO, "vincar: { levar: canto.topo, ate: centro, camadas: ponta }")), /só funciona em "dobrar" e "reversa"/);
+  assert.match(erro(RIFLE.replace("aba: luneta_2", "aba: metade")), /precisa ser uma ponta/);
 });
 
 test("gato: os dois colapsos têm movimento exato e terminam onde o PDF mostra", () => {

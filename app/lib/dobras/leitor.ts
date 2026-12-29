@@ -342,6 +342,7 @@ class Leitor {
       this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
       if (campos.abrindo !== undefined) this.lista(campos.abrindo, [...aqui, "abrindo"]);
     }
+    if (operacao === "tubo") this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
     if (operacao === "achatar" && campos.aba !== undefined) {
       this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
       for (const sobra of ["canto", "tamanho", "camadas"]) {
@@ -445,8 +446,13 @@ class Leitor {
     const deTras = typeof camadas === "string" && /^[1-9]\d* de tras$/.test(camadas);
     if (deTras && !["dobrar", "vincar"].includes(String(caminho.at(-1)))) {
       this.erro([...caminho, "camadas"], 'contar as camadas "de tras" só funciona em "dobrar" e "vincar"');
-    } else if (camadas !== undefined && camadas !== "todas" && !deTras && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
+    } else if (camadas !== undefined && camadas !== "todas" && camadas !== "ponta" && !deTras && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
       this.erro([...caminho, "camadas"], '"camadas" deve ser um número a partir de 1, todas, ou contando por trás, como: 3 de tras');
+    }
+    if (camadas === "ponta") {
+      if (!["dobrar", "reversa"].includes(String(caminho.at(-1)))) {
+        this.erro([...caminho, "camadas"], '"camadas: ponta" só funciona em "dobrar" e "reversa"');
+      } else if (campos.mover === undefined) this.erro([...caminho, "camadas"], 'com "camadas: ponta", diga em "mover" qual é a ponta, como canto.sup_dir');
     }
     if (tamanho !== undefined) {
       const lista = Array.isArray(tamanho) ? tamanho : [tamanho];

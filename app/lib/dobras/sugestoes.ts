@@ -37,6 +37,7 @@ const MODELOS: Record<string, [modelo: string, detalhe: string]> = {
   levantar: ["levantar: { linha: ${}, barra: ${} }", "sobe a parede e fecha as pontas"],
   arredondar: ["arredondar: { quanto: ${100%} }", "a boca da cesta vira oval"],
   enrolar: ["enrolar: { linha: ${} }", "enrola a borda para dentro"],
+  tubo: ["tubo: { aba: ${} }", "abre uma ponta invertida num tubo"],
   armar_caixa: ["armar_caixa: { pontas: ${90%} }", "abre a boca, achata o fundo e abre as pontas"],
   armar_barco: ["armar_barco: { quanto: ${80%} }", "puxa as pontas do losango"],
   colapsar: ["colapsar: { vales: [${}], montanhas: [${}] }", "fecha vários vincos juntos"],
@@ -84,7 +85,7 @@ const DETALHES: Record<string, string> = {
 const VALORES: Record<string, string[]> = {
   tipo: ["vale", "montanha"],
   espelhar: ["sim"],
-  camadas: ["todas", "1", "2", "4", "2 de tras"],
+  camadas: ["todas", "1", "2", "4", "2 de tras", "ponta"],
   por_cima: ["cima", "baixo", "esquerda", "direita"],
   destino: ["entre 1 e 2", "entre 2 e 3"],
   virar: ["horizontal", "vertical"],
