@@ -27,7 +27,7 @@ passos:
 const GUARDADO = "origami-cad:texto";
 // Quanto esperar depois da última tecla, e quanto o motor pode demorar.
 const PAUSA = 400;
-const LIMITE = 10_000;
+const LIMITE = 30_000;
 
 const CAMPO =
   "h-11 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
@@ -82,7 +82,7 @@ export default function Editor({ exemplos }: { exemplos: Exemplo[] }) {
       motor = new Worker(new URL("./motor.worker.ts", import.meta.url));
       motor.onmessage = ({ data }: MessageEvent<Resposta>) => encerrar(data);
       motor.onerror = () => falha("não consegui carregar o motor. Recarregue a página");
-      limite = setTimeout(() => falha("o cálculo passou de 10 segundos e foi interrompido"), LIMITE);
+      limite = setTimeout(() => falha("o cálculo passou de 30 segundos e foi interrompido"), LIMITE);
       motor.postMessage(texto);
     }, PAUSA);
     return () => {

@@ -4,6 +4,7 @@ import {
   aplicar,
   area,
   compor,
+  contem,
   distancia,
   espelho,
   inversa,
@@ -38,6 +39,8 @@ export type Face = {
   // Onde a face estava no começo do movimento, e qual movimento ela faz.
   inicio?: { m: Matriz; camada: number };
   movimento?: number;
+  // Já passou por uma dobra que para no meio do papel. As emendas entre os pedaços não são dobras.
+  moldada?: boolean;
 };
 
 export class ErroDobra extends Error {}
@@ -45,10 +48,15 @@ export class ErroDobra extends Error {}
 export const lugar = (f: Face) => f.o.map((p) => aplicar(f.m, p));
 
 export type Escolha = {
-  camadas?: number | "todas";
+  camadas?: number | "todas" | "ponta";
   // Conta as camadas de trás para a frente.
   deTras?: boolean;
   aba?: string;
+  // Em "camadas: ponta", um ponto da folha aberta: só dobra o papel preso a ele,
+  // do lado que se move, mesmo que esteja guardado dentro de outra ponta.
+  ponta?: P;
+  // Só separa a ponta, sem dobrar. A linha pode estar em cima de uma dobra.
+  solta?: boolean;
   // Só dobra esta peça.
   peca?: string;
   destino?: [number, number];
@@ -99,10 +107,27 @@ export function trechoNaReta(f: Face, reta: Reta): P | null {
 
 const comum = (a: P, b: P) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > EPS * 10;
 
+// As caixas dos dois polígonos nem se encostam? É o caso da maioria dos pares.
+const caixas = new WeakMap<P[], [number, number, number, number]>();
+function caixa(o: P[]) {
+  let c = caixas.get(o);
+  if (!c) {
+    c = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, y] of o) c = [Math.min(c[0], x), Math.max(c[1], x), Math.min(c[2], y), Math.max(c[3], y)];
+    caixas.set(o, c);
+  }
+  return c;
+}
+function longe(a: P[], b: P[]) {
+  const [p, q] = [caixa(a), caixa(b)];
+  const folga = EPS * 100;
+  return p[0] > q[1] + folga || q[0] > p[1] + folga || p[2] > q[3] + folga || q[2] > p[3] + folga;
+}
+
 // O trecho em que as duas faces se encostam na folha aberta.
 export function fronteira(a: Face, b: Face): Segmento | null {
   // Peças cortadas não se prendem mais.
-  if (a.peca !== b.peca) return null;
+  if (a.peca !== b.peca || longe(a.o, b.o)) return null;
   for (const [i, p] of a.o.entries()) {
     const d = menos(a.o[(i + 1) % a.o.length], p);
     const t = tamanho(d);
@@ -183,9 +208,36 @@ export function planejar(
   }
   const total = Math.max(...ligacoes.map((l) => l.ordem));
 
+  // Duas faces presas em cima da própria reta giram em volta dela, então uma não puxa a outra.
+  const presas = (a: Face, b: Face) => {
+    const s = fronteira(a, b);
+    return s !== null && s.some((p) => Math.abs(distancia(reta, aplicar(a.m, p))) > EPS * 10);
+  };
+
   const { camadas, aba } = escolha;
   let sementes = ligacoes;
-  if (aba !== undefined) {
+  if (camadas === "ponta") {
+    const { ponta } = escolha;
+    const grupo = new Set(partes.flatMap((p, i) => (ponta && p.move && contem(p.move.o, ponta) ? [i] : [])));
+    for (const i of grupo) {
+      partes.forEach((p, k) => {
+        if (p.move && !grupo.has(k) && presas(partes[i].move!, p.move)) grupo.add(k);
+      });
+    }
+    sementes = ligacoes.filter((l) => grupo.has(l.i));
+    if (escolha.solta && grupo.size) {
+      return {
+        reta,
+        sentido,
+        tipo,
+        movem: [...grupo].map((i) => partes[i].move!),
+        ficam: partes.flatMap((p, i) => (grupo.has(i) ? (p.fica ? [p.fica] : []) : [p.f])),
+        vinco: [],
+        vincoNaFolha: [],
+      };
+    }
+    if (!sementes.length) throw new ErroDobra("a dobra não passa por esta ponta");
+  } else if (aba !== undefined) {
     sementes = ligacoes.filter((l) => faces[l.i].abas.includes(aba));
     if (!sementes.length) throw new ErroDobra(`a dobra não passa pela aba "${aba}"`);
   } else if (camadas === undefined) {
@@ -195,11 +247,6 @@ export function planejar(
     sementes = ligacoes.filter((l) => l.ordem <= camadas);
   }
 
-  // Duas faces presas em cima da própria reta giram em volta dela, então uma não puxa a outra.
-  const presas = (a: Face, b: Face) => {
-    const s = fronteira(a, b);
-    return s !== null && s.some((p) => Math.abs(distancia(reta, aplicar(a.m, p))) > EPS * 10);
-  };
   // Tudo que está preso às sementes, do lado que se move, vai junto.
   const movem = new Set<number>(sementes.map((l) => l.i));
   if (camadas === "todas" && !escolha.entre) partes.forEach((p, i) => p.move && movem.add(i));
@@ -210,6 +257,8 @@ export function planejar(
     const cobre = (k: number, lado: 1 | -1) =>
       [...movem].some((i) => (faces[i].camada - faces[k].camada) * lado > 0 && sobrepoe(lugar(partes[i].move!), lugar(partes[k].move!)));
     const guardar = () => {
+      // Em "camadas: ponta", o que está guardado é outra ponta, e fica.
+      if (camadas === "ponta") return false;
       const k = partes.findIndex((p, k) => p.move && !movem.has(k) && !ligacoes.some((l) => l.i === k) && cobre(k, 1) && cobre(k, -1));
       if (k < 0) return false;
       movem.add(k);

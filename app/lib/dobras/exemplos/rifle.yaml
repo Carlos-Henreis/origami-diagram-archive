@@ -1,0 +1,159 @@
+# Rifle de papel, design creditado a Stephen Ha. Papel quadrado, 25 passos.
+# Os dois "V" do passo 5 vêm do desenho e das fotos do Carlos.
+papel: { proporcao: "1:1", em_cima: lado, frente: "#ffffff", verso: "#d9722e" }
+cena: { fundo: "#26282d" }
+passos:
+  - n: 1
+    fazer:
+      - vincar: { levar: borda.direita, ate: borda.esquerda, nome: v4 }
+      - vincar: { levar: borda.base, ate: borda.topo, nome: h4 }
+  - n: 2
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: v4, nome: v2 }
+      - vincar: { levar: borda.direita, ate: v4, nome: v6 }
+      - vincar: { levar: borda.topo, ate: h4, nome: h2 }
+      - vincar: { levar: borda.base, ate: h4, nome: h6 }
+  - n: 3
+    fazer:
+      - vincar: { levar: borda.esquerda, ate: v2, nome: v1 }
+      - vincar: { levar: borda.esquerda, ate: v6, nome: v3 }
+      - vincar: { levar: borda.direita, ate: v2, nome: v5 }
+      - vincar: { levar: borda.direita, ate: v6, nome: v7 }
+      - vincar: { levar: borda.topo, ate: h2, nome: h1 }
+      - vincar: { levar: borda.topo, ate: h6, nome: h3 }
+      - vincar: { levar: borda.base, ate: h2, nome: h5 }
+      - vincar: { levar: borda.base, ate: h6, nome: h7 }
+  - n: 4
+    texto: Pleat in eighths, valley and mountain in turn, and unfold.
+    fazer:
+      - colapsar: { vales: [v1, v3, v5, v7], montanhas: [v2, v4, v6] }
+      - desdobrar: { linhas: [v1, v2, v3, v4, v5, v6, v7] }
+  - n: 5
+    texto: Do the same in the other direction.
+    fazer:
+      - colapsar: { vales: [h1, h3, h5, h7], montanhas: [h2, h4, h6] }
+      - desdobrar: { linhas: [h1, h2, h3, h4, h5, h6, h7] }
+  - n: 6
+    texto: Crease the two V shapes.
+    fazer:
+      - vincar: { linha: { por: [v2 x borda.topo, v5 x h3] }, mover: canto.sup_dir, trecho: [v2 x borda.topo, v5 x h3], nome: topo_esq }
+      - vincar: { linha: { por: [v5 x h3, canto.sup_dir] }, mover: canto.sup_esq, trecho: [v5 x h3, canto.sup_dir], nome: topo_dir }
+      - vincar: { linha: { por: [canto.inf_esq, v4 x h4] }, mover: canto.inf_dir, trecho: [canto.inf_esq, v4 x h4], nome: base_esq }
+      - vincar: { linha: { por: [v4 x h4, canto.inf_dir] }, mover: canto.inf_esq, trecho: [v4 x h4, canto.inf_dir], nome: base_dir }
+  - n: 7
+    texto: Collapse into a pleated strip, splitting each end into two points.
+    fazer:
+      - colapsar:
+          vales:
+            - { linha: v1, trecho: [borda.topo, v1 x h7] }
+            - { linha: v3, trecho: [v3 x h1, v3 x h5] }
+            - { linha: v5, trecho: [v5 x h3, v5 x h5] }
+            - { linha: v7, trecho: [v7 x h1, v7 x h7] }
+            - { linha: topo_esq, trecho: [v5 x h3, v4 x h2] }
+            - { linha: topo_dir, trecho: [v5 x h3, v6 x h2] }
+            - { linha: v5, trecho: [v5 x h2, v5 x h1] }
+            - { linha: topo_esq, trecho: [v3 x h1, v2 x borda.topo] }
+            - { linha: topo_dir, trecho: [v7 x h1, canto.sup_dir] }
+            - { linha: h1, trecho: [v3 x h1, v5 x h1] }
+            - { linha: h1, trecho: [v5 x h1, v7 x h1] }
+            - { linha: v4, trecho: [v4 x h4, v4 x h5] }
+            - { linha: base_esq, trecho: [v3 x h5, v2 x h6] }
+            - { linha: base_dir, trecho: [v5 x h5, v6 x h6] }
+            - { linha: h5, trecho: [v3 x h5, v4 x h5] }
+            - { linha: h5, trecho: [v4 x h5, v5 x h5] }
+            - { linha: v4, trecho: [v4 x h6, v4 x h7] }
+            - { linha: base_esq, trecho: [v1 x h7, canto.inf_esq] }
+            - { linha: base_dir, trecho: [v7 x h7, canto.inf_dir] }
+            - { linha: h7, trecho: [v1 x h7, v4 x h7] }
+            - { linha: h7, trecho: [v4 x h7, v7 x h7] }
+          montanhas:
+            - { linha: v2, trecho: [borda.topo, v2 x h6] }
+            - { linha: v4, trecho: [v4 x h2, v4 x h4] }
+            - { linha: v6, trecho: [v6 x h2, v6 x h6] }
+            - { linha: v5, trecho: [v5 x h3, v5 x h2] }
+            - { linha: topo_esq, trecho: [v4 x h2, v3 x h1] }
+            - { linha: topo_dir, trecho: [v6 x h2, v7 x h1] }
+            - { linha: h2, trecho: [v4 x h2, v5 x h2] }
+            - { linha: h2, trecho: [v5 x h2, v6 x h2] }
+            - { linha: v5, trecho: [v5 x h1, v5 x borda.topo] }
+            - { linha: base_esq, trecho: [v4 x h4, v3 x h5] }
+            - { linha: base_dir, trecho: [v4 x h4, v5 x h5] }
+            - { linha: v4, trecho: [v4 x h5, v4 x h6] }
+            - { linha: base_esq, trecho: [v2 x h6, v1 x h7] }
+            - { linha: base_dir, trecho: [v6 x h6, v7 x h7] }
+            - { linha: h6, trecho: [v2 x h6, v4 x h6] }
+            - { linha: h6, trecho: [v4 x h6, v6 x h6] }
+            - { linha: v4, trecho: [v4 x h7, v4 x borda.base] }
+  - n: 8
+    texto: Fold the strip in half lengthwise.
+    fazer:
+      - dobrar: { linha: { por: { em: h4, a: 50% }, angulo: 90 }, mover: h4.dir, camadas: todas, tipo: montanha, nome: metade }
+  - n: 9
+    texto: Inside reverse fold the tip of the inner point.
+    fazer:
+      - reversa: { linha: { em: [canto.inf_esq, borda.esquerda x h7], a: 50%, angulo: 0 }, mover: canto.inf_esq, camadas: ponta }
+  - n: 10
+    texto: Inside reverse fold the point up.
+    fazer:
+      - reversa: { linha: { por: h4 x metade, angulo: -45 }, mover: canto.inf_esq, camadas: ponta }
+  - n: 11
+    texto: Outside reverse fold it, parallel to the body.
+    fazer:
+      - reversa: { linha: { por: v1 x h5, angulo: 45 }, mover: canto.inf_esq, camadas: ponta, lado: fora, nome: luneta }
+  - n: 12
+    texto: Outside reverse fold it back around the post.
+    fazer:
+      - reversa: { linha: { por: v1 x h6, angulo: 0 }, mover: canto.inf_esq, camadas: ponta, lado: fora }
+  - n: 13
+    texto: Inside reverse fold the tip of the barrel.
+    fazer:
+      - reversa: { linha: { em: [canto.inf_dir, borda.direita x h7], a: 50%, angulo: 0 }, mover: canto.inf_dir, camadas: ponta, nome: boca }
+  - n: 14
+    texto: Valley fold one third of the barrel. Squash the ends so the muzzle stays wide.
+    fazer:
+      - dobrar: { linha: { em: boca, a: 33.3%, angulo: 90 }, mover: { em: boca, a: 0% }, camadas: todas, entre: [7%, 27%] }
+  - n: 15
+    texto: Mountain fold the other third behind.
+    fazer:
+      - dobrar: { linha: { em: boca, a: 66.7%, angulo: 90 }, mover: { em: boca, a: 100% }, camadas: todas, tipo: montanha, entre: [7%, 27%] }
+  - n: 16
+    texto: Mountain fold the corners of the muzzle.
+    fazer:
+      - dobrar: { linha: { em: boca, a: 30%, angulo: 45 }, mover: { em: boca, a: 0% }, camadas: todas, tipo: montanha }
+      - dobrar: { linha: { em: boca, a: 70%, angulo: -45 }, mover: { em: boca, a: 100% }, camadas: todas, tipo: montanha }
+  - n: 17
+    texto: Outside reverse fold the outer point back.
+    fazer:
+      - reversa: { linha: { por: borda.direita x h3, angulo: 0 }, mover: canto.sup_dir, camadas: ponta, lado: fora }
+  - n: 18
+    texto: Outside reverse fold the stock back.
+    fazer:
+      - reversa: { linha: { em: [borda.esquerda x h2, borda.esquerda x h3], a: 50%, angulo: 0 }, mover: canto.sup_esq, camadas: ponta, lado: fora }
+  - n: 19
+    texto: Outside reverse fold the stock forward again.
+    fazer:
+      - reversa: { linha: { por: borda.esquerda x h2, angulo: 0 }, mover: canto.sup_esq, camadas: ponta, lado: fora }
+  - n: 20
+    texto: Outside reverse fold the outer point again, sloping down.
+    fazer:
+      - reversa: { linha: { por: borda.direita x h2, angulo: 13 }, mover: canto.sup_dir, camadas: ponta, lado: fora, nome: degrau }
+  - n: 21
+    texto: Outside reverse fold it down to form the grip.
+    fazer:
+      - reversa: { linha: { em: [borda.direita x h1, borda.direita x h2], a: 50%, angulo: -27 }, mover: canto.sup_dir, camadas: ponta, lado: fora, nome: cabo }
+  - n: 22
+    texto: Inside reverse fold the tip of the grip.
+    fazer:
+      - reversa: { linha: { em: [canto.sup_dir, borda.direita x h1], a: 50%, angulo: 100 }, mover: canto.sup_dir, camadas: ponta }
+  - n: 23
+    texto: Unfold the bottom edge of the stock and fold it again at an angle.
+    fazer:
+      - dobrar: { refaz: metade, de: borda.esquerda x h2, mover: canto.sup_esq }
+  - n: 24
+    texto: Turn the model.
+    fazer:
+      - girar: { angulo: 90 }
+  - n: 25
+    texto: Open the scope into a tube.
+    fazer:
+      - tubo: { aba: luneta }

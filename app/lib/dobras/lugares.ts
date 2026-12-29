@@ -158,7 +158,16 @@ export class Lugares {
     return r.ponto;
   }
 
+  // Onde um ponto com nome fica na folha aberta.
+  pontoNaFolha(valor: unknown): P {
+    const r = typeof valor === "string" && !/\sx\s/.test(valor) ? this.naFolha(valor.trim()) : null;
+    if (!r || !("ponto" in r)) throw new ErroDobra('com "camadas: ponta", diga em "mover" um ponto com nome, como canto.sup_dir');
+    return r.ponto;
+  }
+
   linha(valor: unknown, faces: Face[]): Segmento {
+    // De um ponto a outro, para marcar um lugar entre os dois.
+    if (Array.isArray(valor)) return [this.ponto(valor[0], faces), this.ponto(valor[1], faces)];
     const r = this.achar(valor, faces);
     if ("ponto" in r) throw new ErroDobra(`"${valor}" é um ponto, e aqui precisa ser uma linha`);
     return r.linha;

@@ -41,7 +41,9 @@ import {
 } from "./plano";
 import { abrirPassagem } from "./passagem";
 import { copiar, cortar, encaixar, espelhada, girarPeca, juntar as juntarPecas, planta, posicionar, reunir, travar, virarPeca, type Lugar as LugarDaPeca } from "./pecas";
-import { reversa } from "./reversa";
+import { reversa, type Jeito } from "./reversa";
+import { dobrarEntre, refazer } from "./moldar";
+import { tubo } from "./tubo";
 import { ANIMADAS, contador } from "./operacoes";
 import { afiar, ate, encherDeAr, lembrar, marcarVincos, paraTela, soprar, type Abrindo, type Bolsa, type Malha } from "./soprar";
 import type { Acao, Papel, Passo as PassoDoArquivo, Problema } from "./tipos";
@@ -78,7 +80,7 @@ export type Quadro = {
   // O nome da parte, num modelo de peças diferentes.
   parte?: string;
   texto?: string;
-  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "copiar" | "reunir" | "posicionar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "desenhar";
+  acao: "vincar" | "dobrar" | "prega" | "virar" | "girar" | "ampliar" | "puxar" | "achatar" | "colapsar" | "reversa" | "afundar" | "cortar" | "juntar" | "copiar" | "reunir" | "posicionar" | "encaixar" | "virarPeca" | "girarPeca" | "inflar" | "marcar" | "desdobrar" | "abrir" | "armar_barco" | "armar_caixa" | "levantar" | "arredondar" | "enrolar" | "tubo" | "desenhar";
   tipo?: Plano["tipo"];
   eixo?: "horizontal" | "vertical";
   angulo?: number;
@@ -138,7 +140,7 @@ type Mapa = Record<string, unknown>;
 
 const trocarLado = (nome: string) => nome.replace(/_(esq|dir)$/, (_, l) => (l === "esq" ? "_dir" : "_esq"));
 
-const assentar = ({ o, m, camada, abas, peca, pregas }: Face): Face => ({ o, m, camada, abas, peca, pregas });
+const assentar = ({ o, m, camada, abas, peca, pregas, moldada }: Face): Face => ({ o, m, camada, abas, peca, pregas, ...(moldada && { moldada }) });
 const VIRAR: Record<string, Matriz> = {
   horizontal: [-1, 0, 0, 1, 0, 0],
   vertical: [1, 0, 0, -1, 0, 0],
@@ -212,6 +214,7 @@ class Montador {
     if (operacao === "abrir") return this.abrir(mapa);
     if (operacao === "armar_barco") return this.armarBarco(mapa);
     if (operacao === "armar_caixa") return this.armarCaixa(mapa);
+    if (operacao === "tubo") return this.tubo(mapa);
     if (["prega", "puxar", "achatar", "colapsar", "reversa", "afundar", "cortar", "juntar", "posicionar", "encaixar"].includes(operacao) || (this.peca && operacao !== "vincar")) {
       this.voltas.push({ nomes: [], operacao, antes: [], z: 1 });
     }
@@ -237,6 +240,7 @@ class Montador {
       this.quadro("girarPeca", r.faces, { movimentos: r.movimentos, angulo: Number(mapa.angulo) });
       return this.parar(r.faces);
     }
+    if (operacao === "dobrar" && (mapa.entre || mapa.refaz)) return this.dobraParcial(mapa);
     if (operacao === "vincar" || operacao === "dobrar") this.dobra(operacao, mapa);
     if (operacao === "prega") this.prega(mapa);
     if (operacao === "virar") this.virar(campos === "vertical" ? "vertical" : "horizontal");
@@ -268,7 +272,8 @@ class Montador {
     faces.forEach((a, i) => {
       for (let j = i + 1; j < faces.length; j++) {
         const b = faces[j];
-        const dobradas = [!mesmaMatriz(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), !mesmaMatriz(a.m, b.m)];
+        const dobrada = (m: Matriz, n: Matriz) => !mesmaMatriz(m, n) && !(a.moldada && b.moldada && lado(m) === lado(n));
+        const dobradas = [dobrada(a.inicio?.m ?? a.m, b.inicio?.m ?? b.m), dobrada(a.m, b.m)];
         const s = fronteira(a, b);
         if (!s) continue;
         dobradas.forEach((d, k) => {
@@ -510,6 +515,7 @@ class Montador {
       camadas: deTras ? Number(deTras[1]) : (campos.camadas as Escolha["camadas"]),
       deTras: deTras ? true : undefined,
       aba: campos.aba as string | undefined,
+      ponta: campos.camadas === "ponta" ? this.lugares.pontoNaFolha(campos.mover) : undefined,
       peca: this.peca,
       destino: destino ? [Number(destino[1]), Number(destino[2])] : undefined,
       volta: campos.quanto === undefined ? undefined : true,
@@ -662,6 +668,33 @@ class Montador {
     this.vincos.push(...r.vinco.map(([, a, b]): Segmento => [a, b]));
     this.voltas.push({ nomes: [], operacao: "abrir", antes: [], z: 1 });
     this.parar(r.faces);
+  }
+
+  // Uma dobra que para no meio do papel, ou uma dobra antiga refeita na diagonal.
+  private dobraParcial(campos: Mapa) {
+    const tipo = campos.tipo === "montanha" ? "montanha" : "vale";
+    const pronto = (r: { faces: Face[]; movimentos: Movimento[] }, linhas: Segmento[]) => {
+      this.voltas.push({ nomes: [], operacao: "dobrar", antes: [], z: 1 });
+      this.quadro("dobrar", r.faces, { movimentos: r.movimentos, aproximado: true, tipo, linhas });
+      this.parar(r.faces);
+    };
+    if (campos.refaz !== undefined) {
+      const lombada = retaPor(...this.lugares.linha(campos.refaz, this.aqui));
+      const { reta, sentido } = this.orientar({ p: this.lugares.ponto(campos.de, this.aqui), d: normal(lombada.d) }, this.lugares.ponto(campos.mover, this.aqui));
+      const plano = planejar(this.faces, reta, sentido, tipo, { camadas: "ponta", ponta: this.lugares.pontoNaFolha(campos.mover), solta: true });
+      const r = refazer(plano);
+      return pronto(r, [r.linha]);
+    }
+    const { reta, sentido } = this.onde(campos);
+    const [a, b] = this.limites(reta, campos.entre as unknown[]);
+    pronto(dobrarEntre(this.faces, reta, sentido, [Math.min(a, b), Math.max(a, b)], tipo), [[soma(reta.p, reta.d, a), soma(reta.p, reta.d, b)]]);
+  }
+
+  private tubo(campos: Mapa) {
+    const quanto = campos.quanto === undefined ? 1 : Math.min(1, parseFloat(String(campos.quanto)) / 100);
+    const r = tubo(this.faces, String(campos.aba), quanto);
+    this.quadro("tubo", r.faces, { movimentos: r.movimentos, emendas: r.emendas, parcial: true });
+    this.aberto = true;
   }
 
   private armarBarco(campos: Mapa) {
@@ -827,7 +860,13 @@ class Montador {
 
   // "afundar" é a mesma conta: o canto entra pela beirada aberta e fica no meio.
   private reversa(operacao: "reversa" | "afundar", campos: Mapa) {
-    if (campos.lado === "fora") throw new ErroDobra('por enquanto, "reversa" só funciona com "lado: dentro"');
+    const fora = campos.lado === "fora";
+    if (fora && operacao === "afundar") throw new ErroDobra('"lado: fora" só funciona em "reversa"');
+    if (campos.camadas === "ponta") {
+      const { reta, sentido } = this.onde(campos);
+      const plano = planejar(this.faces, reta, sentido, "montanha", { camadas: "ponta", ponta: this.lugares.pontoNaFolha(campos.mover), peca: this.peca });
+      return this.inverter(operacao, campos, plano, { todas: true, fora, ponta: true, nome: campos.nome === undefined ? undefined : String(campos.nome) });
+    }
     const { reta, sentido } = this.onde(campos);
     const ponta = this.lugares.ponto(campos.mover ?? campos.canto, this.aqui);
     // Só entra o papel que chega à ponta, e não o que está mais adiante na mesma reta.
@@ -848,10 +887,14 @@ class Montador {
       entre: [Math.min(...trechos), Math.max(...trechos)],
     };
     const plano = planejar(this.faces, reta, sentido, "montanha", escolha);
+    this.inverter(operacao, campos, plano, { todas: campos.camadas === "todas", afundando: operacao === "afundar", fora });
+  }
+
+  private inverter(operacao: "reversa" | "afundar", campos: Mapa, plano: Plano, jeito: Jeito) {
     const antes = this.faces;
-    const r = reversa(plano, campos.camadas === "todas", operacao === "afundar");
+    const r = reversa(plano, jeito);
     this.quadro(operacao, r.faces, {
-      tipo: "montanha",
+      tipo: jeito.fora ? "vale" : "montanha",
       noOlho: campos.tamanho !== undefined,
       aproximado: true,
       movimentos: r.movimentos,

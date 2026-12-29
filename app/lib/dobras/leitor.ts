@@ -342,6 +342,7 @@ class Leitor {
       this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
       if (campos.abrindo !== undefined) this.lista(campos.abrindo, [...aqui, "abrindo"]);
     }
+    if (operacao === "tubo") this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
     if (operacao === "achatar" && campos.aba !== undefined) {
       this.exigir(campos, "aba", aqui, (v, c) => this.referencia(v, c));
       for (const sobra of ["canto", "tamanho", "camadas"]) {
@@ -445,8 +446,13 @@ class Leitor {
     const deTras = typeof camadas === "string" && /^[1-9]\d* de tras$/.test(camadas);
     if (deTras && !["dobrar", "vincar"].includes(String(caminho.at(-1)))) {
       this.erro([...caminho, "camadas"], 'contar as camadas "de tras" só funciona em "dobrar" e "vincar"');
-    } else if (camadas !== undefined && camadas !== "todas" && !deTras && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
+    } else if (camadas !== undefined && camadas !== "todas" && camadas !== "ponta" && !deTras && !(Number.isInteger(camadas) && Number(camadas) > 0)) {
       this.erro([...caminho, "camadas"], '"camadas" deve ser um número a partir de 1, todas, ou contando por trás, como: 3 de tras');
+    }
+    if (camadas === "ponta") {
+      if (!["dobrar", "reversa"].includes(String(caminho.at(-1)))) {
+        this.erro([...caminho, "camadas"], '"camadas: ponta" só funciona em "dobrar" e "reversa"');
+      } else if (campos.mover === undefined) this.erro([...caminho, "camadas"], 'com "camadas: ponta", diga em "mover" qual é a ponta, como canto.sup_dir');
     }
     if (tamanho !== undefined) {
       const lista = Array.isArray(tamanho) ? tamanho : [tamanho];
@@ -463,6 +469,13 @@ class Leitor {
   }
 
   private lerDobra(operacao: string, campos: Mapa, caminho: Caminho) {
+    if (campos.refaz !== undefined) {
+      this.referencia(campos.refaz, [...caminho, "refaz"], "linha");
+      this.exigir(campos, "de", caminho, (v, c) => this.referencia(v, c));
+      this.exigir(campos, "mover", caminho, (v, c) => this.referencia(v, c));
+      return;
+    }
+    if (campos.entre !== undefined) this.par(campos.entre, [...caminho, "entre"]);
     const formas = [
       campos.levar !== undefined || campos.ate !== undefined,
       campos.linha !== undefined,
@@ -546,7 +559,7 @@ class Leitor {
         return null;
       }
       this.campos(valor, ["em", "a"], caminho);
-      this.exigir(valor, "em", caminho, (v, c) => this.referencia(v, c, "linha"));
+      this.exigir(valor, "em", caminho, (v, c) => this.lugarEm(v, c));
       this.exigir(valor, "a", caminho, (v, c) => this.porcentagem(v, c));
       return "ponto";
     }
@@ -576,7 +589,7 @@ class Leitor {
       this.referencia(valor.paralela, [...caminho, "paralela"], "linha");
       this.exigir(valor, "por", caminho, (v, c) => this.referencia(v, c, "ponto"));
     } else if (valor.em !== undefined) {
-      this.referencia(valor.em, [...caminho, "em"], "linha");
+      this.lugarEm(valor.em, [...caminho, "em"]);
       this.exigir(valor, "a", caminho, (v, c) => this.porcentagem(v, c));
       this.exigir(valor, "angulo", caminho);
     } else if (valor.angulo !== undefined) {
@@ -587,6 +600,12 @@ class Leitor {
     if (valor.angulo !== undefined && typeof valor.angulo !== "number") {
       this.erro([...caminho, "angulo"], '"angulo" deve ser um número em graus');
     }
+  }
+
+  // Uma linha, ou dois pontos: [A, B].
+  private lugarEm(valor: unknown, caminho: Caminho) {
+    if (Array.isArray(valor)) this.par(valor, caminho, "ponto");
+    else this.referencia(valor, caminho, "linha");
   }
 
   private par(valor: unknown, caminho: Caminho, esperado?: "ponto") {

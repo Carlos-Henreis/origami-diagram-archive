@@ -20,6 +20,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { ESPESSURA as FOLGA } from "../../lib/dobras/assentar";
 import { avanco, mover, type V } from "../../lib/dobras/movimento";
 import { aplicar, soma, type P } from "../../lib/dobras/plano";
 import type { Desenho, Quadro, Roteiro } from "../../lib/dobras/roteiro";
@@ -28,9 +29,6 @@ import type { Malha } from "../../lib/dobras/soprar";
 // Desenha o roteiro. O tempo entra de fora, então dá para pausar, voltar e
 // arrastar a barra sem guardar nada aqui.
 
-// Distância entre camadas: perto da espessura de um papel fino, e o bastante
-// para uma face não piscar por cima da outra.
-const FOLGA = 0.0003;
 // Grossura das linhas, em pixels.
 const LINHA = 1.1;
 const PAUSA = 0.5;
@@ -63,6 +61,7 @@ const DURACAO: Record<Quadro["acao"], number> = {
   levantar: 4,
   arredondar: 2.4,
   enrolar: 2.8,
+  tubo: 3.2,
   desenhar: 2.5,
 };
 

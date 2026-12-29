@@ -74,15 +74,41 @@ export const centroide = (poligono: P[]): P => {
 
 // Dois polígonos convexos se sobrepõem? Só encostar não conta.
 export const sobrepoe = (a: P[], b: P[]) => {
-  const separa = (x: P[], y: P[]) =>
-    x.some((p, i) => {
-      const d = menos(x[(i + 1) % x.length], p);
-      if (tamanho(d) < EPS) return false;
-      const n = unitario(normal(d));
-      const px = x.map((q) => escalar(q, n));
-      const py = y.map((q) => escalar(q, n));
-      return Math.max(...px) < Math.min(...py) + EPS * 10 || Math.max(...py) < Math.min(...px) + EPS * 10;
-    });
+  // Se as caixas não se cruzam, nem precisa da conta inteira.
+  for (const k of [0, 1] as const) {
+    let [a0, a1, b0, b1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const p of a) {
+      if (p[k] < a0) a0 = p[k];
+      if (p[k] > a1) a1 = p[k];
+    }
+    for (const p of b) {
+      if (p[k] < b0) b0 = p[k];
+      if (p[k] > b1) b1 = p[k];
+    }
+    if (a1 <= b0 || b1 <= a0) return false;
+  }
+  const separa = (x: P[], y: P[]) => {
+    for (let i = 0; i < x.length; i++) {
+      const [p, q] = [x[i], x[(i + 1) % x.length]];
+      const d: P = [q[0] - p[0], q[1] - p[1]];
+      const t = tamanho(d);
+      if (t < EPS) continue;
+      const [nx, ny] = [-d[1] / t, d[0] / t];
+      let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const r of x) {
+        const v = r[0] * nx + r[1] * ny;
+        if (v < x0) x0 = v;
+        if (v > x1) x1 = v;
+      }
+      for (const r of y) {
+        const v = r[0] * nx + r[1] * ny;
+        if (v < y0) y0 = v;
+        if (v > y1) y1 = v;
+      }
+      if (x1 < y0 + EPS * 10 || y1 < x0 + EPS * 10) return true;
+    }
+    return false;
+  };
   return !separa(a, b) && !separa(b, a);
 };
 
