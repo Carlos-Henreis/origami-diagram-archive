@@ -1,0 +1,51 @@
+# Pomba de Isao Honda (1931). "n" é o número do passo no PDF.
+papel: { proporcao: "1:1", em_cima: ponta, frente: "#ffffff", verso: "#cfdbe3" }
+cena: { fundo: "#24405a" }
+passos:
+  - n: 1
+    fazer:
+      - dobrar: { levar: canto.base, ate: canto.topo, nome: pe }
+  - n: 2
+    fazer:
+      - vincar: { levar: canto.esquerda, ate: canto.direita, camadas: todas, nome: eixo }
+  - n: 3
+    texto: Pinch the middle of the edge, only to mark it.
+    fazer:
+      - vincar: { levar: canto.topo, ate: canto.direita, camadas: todas, trecho: [85%, 100%], nome: marca }
+  # Essa linha cruza o eixo a 1/3 da altura do triângulo.
+  - n: 4
+    texto: Fold from the corner to the pinch.
+    fazer:
+      - vincar: { linha: { por: [canto.esquerda, marca.dir] }, mover: canto.direita, camadas: todas, nome: guia }
+  - n: 5
+    texto: Fold both layers down at the crossing point.
+    fazer:
+      - dobrar: { linha: { por: eixo x guia, angulo: 0 }, mover: canto.topo, camadas: todas, nome: topo }
+  - n: 6
+    texto: Front layer only. The dots meet the top edge.
+    fazer:
+      - dobrar: { levar: pe, ate: topo, mover: canto.topo, camadas: 1, nome: aba }
+  - n: 7
+    texto: Fold in half, then rotate the model.
+    fazer:
+      - dobrar: { linha: { por: centro, angulo: 90 }, mover: canto.direita, camadas: todas, nome: dorso }
+      - girar: { angulo: -90 }
+  - n: 8
+    texto: Fold one wing up, then repeat on the rear one at the same angle.
+    fazer:
+      - dobrar: { linha: { por: { em: topo, a: 34.6% }, angulo: 13 }, mover: canto.direita, camadas: 5, nome: asa }
+      - virar: horizontal
+      - dobrar: { linha: asa, mover: canto.esquerda, camadas: 5, nome: asa_tras }
+      - virar: horizontal
+  - n: 9
+    texto: Inside reverse fold the head.
+    fazer:
+      - reversa: { linha: { por: { em: dorso, a: 21% }, angulo: 33 }, mover: canto.topo, camadas: todas, nome: cabeca }
+  # "vincar" dobra a ponta da asa até o fim e abre de novo.
+  - n: 10
+    texto: Fold both wing tips, then open them.
+    fazer:
+      - vincar: { linha: { por: topo.dir, angulo: -19 }, mover: canto.direita, camadas: 2, trecho: [topo.dir, pe], nome: ponta }
+      - virar: horizontal
+      - vincar: { linha: { por: topo.esq, angulo: 19 }, mover: canto.esquerda, camadas: 2, trecho: [topo.esq, pe], nome: ponta_tras }
+      - virar: horizontal
