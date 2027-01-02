@@ -13,8 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const url = `${BASE_URL}/gallery`;
 
   return {
-    title: "Image Gallery | Origami Diagram Archive",
-    description: "Explore the latest images from our origami diagram collection. Click on any card to open a modal with a carousel and access the full publication.",   
+    title: "Origami Gallery: Photos of Finished Models with Diagrams",
+    description: "See photos of finished origami models, from animals to boxes and geometric stars. Open any picture to get its step-by-step diagram and free PDF.",   
     robots: {
       index: true,
       follow: true,
@@ -24,15 +24,15 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       type: "article",
-      title: "Image Gallery | Origami Diagram Archive",
-      description: "Explore the latest images from our origami diagram collection. Click on any card to open a modal with a carousel and access the full publication.",
+      title: "Origami Gallery: Photos of Finished Models with Diagrams",
+      description: "See photos of finished origami models, from animals to boxes and geometric stars. Open any picture to get its step-by-step diagram and free PDF.",
       url,
       images: [{ url: `${BASE_URL}/og-image.png` }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Image Gallery | Origami Diagram Archive",
-      description: "Explore the latest images from our origami diagram collection. Click on any card to open a modal with a carousel and access the full publication.",
+      title: "Origami Gallery: Photos of Finished Models with Diagrams",
+      description: "See photos of finished origami models, from animals to boxes and geometric stars. Open any picture to get its step-by-step diagram and free PDF.",
       images: [{ url: `${BASE_URL}/og-image.png` }],
     },
   };

@@ -13,7 +13,12 @@ export default config({
       path: 'src/content/diagrams/*',
       schema: {
         title: fields.slug({ name: { label: "Title" } }),
-        
+
+        seoTitle: fields.text({
+          label: 'Google Title',
+          description: 'Title shown in Google results and in the browser tab, up to 60 characters. Leave empty to use the Title. It does not change the page heading or the address.'
+        }),
+
         originalAuthor: fields.text({
           label: 'Original Author'
         }),

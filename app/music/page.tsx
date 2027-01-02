@@ -8,9 +8,9 @@ import { AttributionCopyButton } from "../components/music/AttributionCopyButton
 import Image from "next/image";
 
 export function generateMetadata(): Metadata {
-  const title = "Origami Audio Archive | Origami Diagram Archive";
+  const title = "Origami Music: Free MP3 Downloads for Your Videos";
   const description =
-    "Discover royalty-free ambient loops and original soundtracks crafted for origami tutorials and creative projects.";
+    "Download original origami music in MP3 and MIDI: ambient loops and soundtracks for tutorials, streams and videos. Free to use with attribution.";
 
   return {
     title,
