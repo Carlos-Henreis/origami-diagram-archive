@@ -34,7 +34,7 @@ export async function generateMetadata({
   const url = `${BASE_URL}/diagrams/${slug}`;
 
   return {
-    title: `${diagram.title} | Origami Diagram Archive`,
+    title: diagram.seoTitle?.trim() || `${diagram.title} | Origami Diagram Archive`,
     description: diagram.shortDescription,
     robots: {
       index: true,

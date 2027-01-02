@@ -11,8 +11,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const url = `${BASE_URL}`;
 
   return {
-    title: "Origami Diagram Archive",
-    description: "A curated archive of reconstructed classic and historical origami diagrams, carefully redrawn and preserved.",
+    title: "Free Origami Diagrams in PDF | Origami Diagram Archive",
+    description: "Free origami diagrams to print: classic and historical models redrawn step by step, each with a PDF and a 3D folding animation. Cat, dove, boat, star and more.",
     robots: {
       index: true,
       follow: true,
@@ -22,15 +22,15 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       type: "article",
-      title: "Origami Diagram Archive",
-      description: "A curated archive of reconstructed classic and historical origami diagrams, carefully redrawn and preserved.",
+      title: "Free Origami Diagrams in PDF | Origami Diagram Archive",
+      description: "Free origami diagrams to print: classic and historical models redrawn step by step, each with a PDF and a 3D folding animation. Cat, dove, boat, star and more.",
       url,
       images: [{ url: `${BASE_URL}/og-image.png` }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Origami Diagram Archive",
-      description: "A curated archive of reconstructed classic and historical origami diagrams, carefully redrawn and preserved.",
+      title: "Free Origami Diagrams in PDF | Origami Diagram Archive",
+      description: "Free origami diagrams to print: classic and historical models redrawn step by step, each with a PDF and a 3D folding animation. Cat, dove, boat, star and more.",
       images: [{ url: `${BASE_URL}/og-image.png` }],
     },
   };
